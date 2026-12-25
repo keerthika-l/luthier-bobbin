@@ -357,6 +357,21 @@
           { x: 778, y: 138 },
           { x: 785, y: 205 }
         ]
+      },
+      {
+        name: "8. Two Short Seams (4 + 4)",
+        slack: 1.2,
+        breakAfter: 3,
+        points: [
+          { x: 210, y: 130 },
+          { x: 310, y: 130 },
+          { x: 410, y: 130 },
+          { x: 510, y: 130 },
+          { x: 340, y: 255 },
+          { x: 440, y: 255 },
+          { x: 540, y: 255 },
+          { x: 640, y: 255 }
+        ]
       }
     ];
 
@@ -379,9 +394,11 @@
       return Math.hypot(b.x - a.x, b.y - a.y);
     }
 
-    function totalPatternLength(points) {
+    function totalPatternLength(pat) {
+      const points = pat.points;
       let sum = 0;
       for (let i = 1; i < points.length; i++) {
+        if (pat.breakAfter === i - 1) continue;
         sum += dist(points[i - 1], points[i]);
       }
       return sum;
@@ -407,7 +424,7 @@
       gameState = "playing";
       lastStitchTime = null;
       rhythmStreak = 0;
-      const minNeeded = totalPatternLength(pat.points);
+      const minNeeded = totalPatternLength(pat);
       maxThread = Math.round(minNeeded * pat.slack);
       nextBtn.style.display = "none";
       setMessage("Click each glowing eyelet on the beat to keep a steady rhythm.", "");
@@ -453,11 +470,14 @@
       const target = pat.points[nextIdx];
       if (dist(pt, target) <= 28) {
         const now = performance.now();
-        const segLen = dist(pat.points[currentStep], target);
+        const isJump = pat.breakAfter === currentStep;
+        const segLen = isJump ? 0 : dist(pat.points[currentStep], target);
         let cost = segLen;
         let rhythmNote = "";
 
-        if (lastStitchTime !== null) {
+        if (isJump) {
+          rhythmNote = " Starting section 2!";
+        } else if (lastStitchTime !== null) {
           const dt = now - lastStitchTime;
           if (Math.abs(dt - TARGET_BEAT_MS) <= BEAT_TOLERANCE_MS) {
             rhythmStreak += 1;
@@ -633,7 +653,11 @@
           ctx.lineTo(pts[upToIdx].x, pts[upToIdx].y);
         } else {
           for (let i = 1; i <= upToIdx; i++) {
-            ctx.lineTo(pts[i].x, pts[i].y);
+            if (pat.breakAfter === i - 1) {
+              ctx.moveTo(pts[i].x, pts[i].y);
+            } else {
+              ctx.lineTo(pts[i].x, pts[i].y);
+            }
           }
         }
       }
@@ -741,7 +765,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on the curved S-seam pattern
+    loadPattern(PATTERNS.length - 1); // Start on the two short seams pattern
     render();
   </script>
 </body>
