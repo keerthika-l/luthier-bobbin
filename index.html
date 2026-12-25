@@ -593,6 +593,36 @@
           { x: 240, y: 250 },
           { x: 185, y: 250 }
         ]
+      },
+      {
+        name: "17. L3: Zigzag Lane Seam (18)",
+        slack: 1.04,
+        twoLanes: true,
+        timeLimit: 17,
+        timeBonus: 1.0,
+        beatMs: 640,
+        beatTol: 180,
+        switchIndices: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16],
+        points: [
+          { x: 185, y: 130 },
+          { x: 245, y: 250 },
+          { x: 305, y: 130 },
+          { x: 365, y: 250 },
+          { x: 425, y: 130 },
+          { x: 485, y: 250 },
+          { x: 545, y: 130 },
+          { x: 605, y: 250 },
+          { x: 665, y: 130 },
+          { x: 755, y: 130 },
+          { x: 725, y: 250 },
+          { x: 665, y: 130 },
+          { x: 605, y: 250 },
+          { x: 545, y: 130 },
+          { x: 485, y: 250 },
+          { x: 425, y: 130 },
+          { x: 365, y: 250 },
+          { x: 275, y: 190 }
+        ]
       }
     ];
 
@@ -1054,7 +1084,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on rapid split seam finale
+    loadPattern(PATTERNS.length - 1); // Start on Level 3 zigzag lane seam
     requestAnimationFrame(render);
   </script>
 </body>
