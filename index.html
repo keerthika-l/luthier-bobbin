@@ -419,6 +419,31 @@
           { x: 430, y: 285 },
           { x: 570, y: 285 }
         ]
+      },
+      {
+        name: "11. L2: Two-Lane Switchback (16)",
+        slack: 1.05,
+        twoLanes: true,
+        beatMs: 800,
+        beatTol: 240,
+        points: [
+          { x: 195, y: 130 },
+          { x: 275, y: 130 },
+          { x: 355, y: 250 },
+          { x: 435, y: 250 },
+          { x: 515, y: 130 },
+          { x: 595, y: 130 },
+          { x: 675, y: 250 },
+          { x: 755, y: 250 },
+          { x: 755, y: 130 },
+          { x: 675, y: 130 },
+          { x: 595, y: 250 },
+          { x: 515, y: 250 },
+          { x: 435, y: 130 },
+          { x: 355, y: 130 },
+          { x: 275, y: 250 },
+          { x: 195, y: 250 }
+        ]
       }
     ];
 
@@ -689,6 +714,25 @@
       const pat = PATTERNS[patternIndex];
       const pts = pat.points;
 
+      // Optional Level 2 dual-lane background bands
+      if (pat.twoLanes) {
+        ctx.save();
+        ctx.fillStyle = "rgba(197, 155, 67, 0.10)";
+        ctx.fillRect(165, 102, 625, 56);
+        ctx.fillRect(165, 222, 625, 56);
+        ctx.strokeStyle = "rgba(140, 106, 35, 0.28)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 6]);
+        ctx.strokeRect(165, 102, 625, 56);
+        ctx.strokeRect(165, 222, 625, 56);
+        ctx.fillStyle = "rgba(78, 52, 46, 0.55)";
+        ctx.font = "bold 11px ui-monospace, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText("LANE A", 172, 96);
+        ctx.fillText("LANE B", 172, 294);
+        ctx.restore();
+      }
+
       // Helper to trace straight or smooth curved seam path
       function traceSeam(upToIdx) {
         ctx.beginPath();
@@ -814,7 +858,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on the long hairpin seam pattern
+    loadPattern(PATTERNS.length - 1); // Start on Level 2 two-lane seam
     render();
   </script>
 </body>
