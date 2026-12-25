@@ -832,6 +832,45 @@
           { x: 485, y: 250 },
           { x: 565, y: 250 }
         ]
+      },
+      {
+        name: "24. L4: Twin Overlap — Marked Beats (26)",
+        slack: 1.02,
+        twoLanes: true,
+        overlapSeam: true,
+        timeLimit: 18,
+        timeBonus: 0.9,
+        beatMs: 560,
+        beatTol: 150,
+        switchIndices: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24],
+        points: [
+          { x: 185, y: 130 },
+          { x: 245, y: 130 },
+          { x: 295, y: 250 },
+          { x: 355, y: 250 },
+          { x: 405, y: 130 },
+          { x: 465, y: 130 },
+          { x: 515, y: 250 },
+          { x: 575, y: 250 },
+          { x: 625, y: 130 },
+          { x: 685, y: 130 },
+          { x: 735, y: 250 },
+          { x: 775, y: 250 },
+          { x: 735, y: 130 },
+          { x: 685, y: 130 },
+          { x: 625, y: 250 },
+          { x: 575, y: 250 },
+          { x: 515, y: 130 },
+          { x: 465, y: 130 },
+          { x: 405, y: 250 },
+          { x: 355, y: 250 },
+          { x: 295, y: 130 },
+          { x: 245, y: 130 },
+          { x: 185, y: 250 },
+          { x: 255, y: 250 },
+          { x: 325, y: 130 },
+          { x: 395, y: 130 }
+        ]
       }
     ];
 
@@ -1308,7 +1347,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on Level 4 overlapping dual-lane
+    loadPattern(PATTERNS.length - 1); // Start on twin overlap marked beats
     requestAnimationFrame(render);
   </script>
 </body>
