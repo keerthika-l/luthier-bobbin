@@ -531,6 +531,36 @@
           { x: 325, y: 130 },
           { x: 255, y: 130 }
         ]
+      },
+      {
+        name: "15. L2: Sharp Split Seam (18)",
+        slack: 1.04,
+        twoLanes: true,
+        timeLimit: 17,
+        timeBonus: 1.1,
+        beatMs: 760,
+        beatTol: 220,
+        switchIndices: [2, 5, 8, 12, 15],
+        points: [
+          { x: 185, y: 130 },
+          { x: 265, y: 130 },
+          { x: 315, y: 250 },
+          { x: 415, y: 250 },
+          { x: 515, y: 250 },
+          { x: 565, y: 130 },
+          { x: 665, y: 130 },
+          { x: 760, y: 130 },
+          { x: 760, y: 250 },
+          { x: 665, y: 250 },
+          { x: 565, y: 250 },
+          { x: 465, y: 250 },
+          { x: 415, y: 130 },
+          { x: 315, y: 130 },
+          { x: 245, y: 130 },
+          { x: 205, y: 250 },
+          { x: 305, y: 250 },
+          { x: 405, y: 250 }
+        ]
       }
     ];
 
@@ -992,7 +1022,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on timed long split seam
+    loadPattern(PATTERNS.length - 1); // Start on sharp split seam
     requestAnimationFrame(render);
   </script>
 </body>
