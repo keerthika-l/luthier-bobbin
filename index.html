@@ -372,6 +372,29 @@
           { x: 540, y: 255 },
           { x: 640, y: 255 }
         ]
+      },
+      {
+        name: "9. Winding Seam — Tight Timing",
+        slack: 1.06,
+        curved: true,
+        beatMs: 750,
+        beatTol: 210,
+        points: [
+          { x: 185, y: 260 },
+          { x: 225, y: 150 },
+          { x: 280, y: 95 },
+          { x: 335, y: 145 },
+          { x: 365, y: 245 },
+          { x: 415, y: 295 },
+          { x: 475, y: 245 },
+          { x: 505, y: 145 },
+          { x: 555, y: 95 },
+          { x: 615, y: 140 },
+          { x: 645, y: 240 },
+          { x: 695, y: 285 },
+          { x: 755, y: 235 },
+          { x: 785, y: 135 }
+        ]
       }
     ];
 
@@ -479,14 +502,16 @@
           rhythmNote = " Starting section 2!";
         } else if (lastStitchTime !== null) {
           const dt = now - lastStitchTime;
-          if (Math.abs(dt - TARGET_BEAT_MS) <= BEAT_TOLERANCE_MS) {
+          const beatTarget = pat.beatMs || TARGET_BEAT_MS;
+          const beatTol = pat.beatTol || BEAT_TOLERANCE_MS;
+          if (Math.abs(dt - beatTarget) <= beatTol) {
             rhythmStreak += 1;
             cost = segLen * 0.96; // steady stitch saves a touch of thread
             rhythmNote = ` Steady ${rhythmStreak}×!`;
           } else {
             rhythmStreak = 0;
             cost = segLen * 1.05; // uneven pace wastes a little tension
-            rhythmNote = dt < TARGET_BEAT_MS ? " Too fast." : " A bit slow.";
+            rhythmNote = dt < beatTarget ? " Too fast." : " A bit slow.";
           }
         } else {
           rhythmStreak = 1;
@@ -765,7 +790,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on the two short seams pattern
+    loadPattern(PATTERNS.length - 1); // Start on the winding seam pattern
     render();
   </script>
 </body>
