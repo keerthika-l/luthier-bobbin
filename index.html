@@ -723,6 +723,42 @@
           { x: 280, y: 250 },
           { x: 230, y: 130 }
         ]
+      },
+      {
+        name: "21. L3: Ultra-Tight Zigzag (24)",
+        slack: 1.02,
+        twoLanes: true,
+        timeLimit: 17,
+        timeBonus: 1.0,
+        beatMs: 500,
+        beatTol: 135,
+        switchIndices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+        points: [
+          { x: 210, y: 130 },
+          { x: 234, y: 250 },
+          { x: 258, y: 130 },
+          { x: 282, y: 250 },
+          { x: 306, y: 130 },
+          { x: 330, y: 250 },
+          { x: 354, y: 130 },
+          { x: 378, y: 250 },
+          { x: 402, y: 130 },
+          { x: 426, y: 250 },
+          { x: 450, y: 130 },
+          { x: 474, y: 250 },
+          { x: 498, y: 130 },
+          { x: 522, y: 250 },
+          { x: 546, y: 130 },
+          { x: 570, y: 250 },
+          { x: 594, y: 130 },
+          { x: 618, y: 250 },
+          { x: 642, y: 130 },
+          { x: 666, y: 250 },
+          { x: 690, y: 130 },
+          { x: 714, y: 250 },
+          { x: 738, y: 130 },
+          { x: 762, y: 250 }
+        ]
       }
     ];
 
@@ -1184,7 +1220,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on extended fast zigzag finale
+    loadPattern(PATTERNS.length - 1); // Start on ultra-tight zigzag seam
     requestAnimationFrame(render);
   </script>
 </body>
