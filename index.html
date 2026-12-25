@@ -1035,6 +1035,46 @@
           { x: 260, y: 250 },
           { x: 220, y: 130 }
         ]
+      },
+      {
+        name: "29. L5: Twin Split Seams (24)",
+        slack: 1.03,
+        twoLanes: true,
+        overlapSeam: true,
+        breakAfter: 11,
+        timeLimit: 18,
+        timeBonus: 0.9,
+        beatMs: 520,
+        beatTol: 145,
+        switchIndices: [1, 3, 5, 7, 9, 13, 15, 17, 19, 21],
+        points: [
+          // Section 1: Left-side winding split seam (eyelets 1–12)
+          { x: 185, y: 130 },
+          { x: 230, y: 250 },
+          { x: 275, y: 250 },
+          { x: 315, y: 130 },
+          { x: 355, y: 130 },
+          { x: 395, y: 250 },
+          { x: 435, y: 250 },
+          { x: 475, y: 130 },
+          { x: 435, y: 130 },
+          { x: 395, y: 250 },
+          { x: 355, y: 250 },
+          { x: 315, y: 130 },
+          // Section 2: Right-side winding split seam (eyelets 13–24)
+          { x: 525, y: 250 },
+          { x: 565, y: 130 },
+          { x: 605, y: 130 },
+          { x: 645, y: 250 },
+          { x: 685, y: 250 },
+          { x: 725, y: 130 },
+          { x: 765, y: 130 },
+          { x: 765, y: 250 },
+          { x: 725, y: 250 },
+          { x: 685, y: 130 },
+          { x: 645, y: 130 },
+          { x: 605, y: 250 }
+        ]
       }
     ];
 
@@ -1511,7 +1551,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on Level 4 master finale
+    loadPattern(PATTERNS.length - 1); // Start on Level 5 twin split seams
     requestAnimationFrame(render);
   </script>
 </body>
