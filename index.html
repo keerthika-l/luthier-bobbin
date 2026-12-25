@@ -951,6 +951,47 @@
           { x: 265, y: 130 },
           { x: 215, y: 250 }
         ]
+      },
+      {
+        name: "27. L4: Final Crossing Blitz (28)",
+        slack: 1.02,
+        twoLanes: true,
+        overlapSeam: true,
+        timeLimit: 17,
+        timeBonus: 0.8,
+        beatMs: 480,
+        beatTol: 130,
+        switchIndices: [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 18, 19, 21, 22, 23, 25, 26],
+        points: [
+          { x: 185, y: 130 },
+          { x: 220, y: 250 },
+          { x: 255, y: 130 },
+          { x: 290, y: 250 },
+          { x: 345, y: 250 },
+          { x: 380, y: 130 },
+          { x: 415, y: 250 },
+          { x: 450, y: 130 },
+          { x: 505, y: 130 },
+          { x: 540, y: 250 },
+          { x: 575, y: 130 },
+          { x: 610, y: 250 },
+          { x: 665, y: 250 },
+          { x: 700, y: 130 },
+          { x: 735, y: 250 },
+          { x: 770, y: 130 },
+          { x: 730, y: 250 },
+          { x: 695, y: 130 },
+          { x: 660, y: 250 },
+          { x: 625, y: 130 },
+          { x: 570, y: 130 },
+          { x: 535, y: 250 },
+          { x: 500, y: 130 },
+          { x: 465, y: 250 },
+          { x: 410, y: 250 },
+          { x: 375, y: 130 },
+          { x: 340, y: 250 },
+          { x: 285, y: 250 }
+        ]
       }
     ];
 
@@ -1427,7 +1468,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on grand crossing pattern
+    loadPattern(PATTERNS.length - 1); // Start on final crossing blitz
     requestAnimationFrame(render);
   </script>
 </body>
