@@ -795,6 +795,43 @@
           { x: 515, y: 130 },
           { x: 465, y: 250 }
         ]
+      },
+      {
+        name: "23. L4: Overlapping Dual-Lane (24)",
+        slack: 1.03,
+        twoLanes: true,
+        overlapSeam: true,
+        timeLimit: 18,
+        timeBonus: 0.9,
+        beatMs: 600,
+        beatTol: 160,
+        switchIndices: [2, 5, 7, 10, 12, 15, 17, 20, 22],
+        points: [
+          { x: 185, y: 130 },
+          { x: 265, y: 130 },
+          { x: 315, y: 250 },
+          { x: 395, y: 250 },
+          { x: 475, y: 250 },
+          { x: 525, y: 130 },
+          { x: 605, y: 130 },
+          { x: 655, y: 250 },
+          { x: 735, y: 250 },
+          { x: 770, y: 190 },
+          { x: 735, y: 130 },
+          { x: 655, y: 130 },
+          { x: 605, y: 250 },
+          { x: 525, y: 250 },
+          { x: 445, y: 250 },
+          { x: 395, y: 130 },
+          { x: 315, y: 130 },
+          { x: 265, y: 250 },
+          { x: 195, y: 250 },
+          { x: 245, y: 190 },
+          { x: 325, y: 130 },
+          { x: 405, y: 130 },
+          { x: 485, y: 250 },
+          { x: 565, y: 250 }
+        ]
       }
     ];
 
@@ -1100,6 +1137,21 @@
         ctx.restore();
       }
 
+      // Level 4 overlapping decoy seam guide
+      if (pat.overlapSeam) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(47, 111, 78, 0.22)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.moveTo(185, 250);
+        for (let x = 235; x <= 765; x += 50) {
+          ctx.lineTo(x, ((x - 185) / 50) % 2 === 0 ? 250 : 130);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Helper to trace straight or smooth curved seam path
       function traceSeam(upToIdx) {
         ctx.beginPath();
@@ -1256,7 +1308,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on rapid zigzag finale
+    loadPattern(PATTERNS.length - 1); // Start on Level 4 overlapping dual-lane
     requestAnimationFrame(render);
   </script>
 </body>
