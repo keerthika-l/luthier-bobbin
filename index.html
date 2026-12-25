@@ -623,6 +623,38 @@
           { x: 365, y: 250 },
           { x: 275, y: 190 }
         ]
+      },
+      {
+        name: "18. L3: Tightening Zigzag (20)",
+        slack: 1.03,
+        twoLanes: true,
+        timeLimit: 17,
+        timeBonus: 1.0,
+        beatMs: 600,
+        beatTol: 160,
+        switchIndices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+        points: [
+          { x: 180, y: 130 },
+          { x: 260, y: 250 },
+          { x: 332, y: 130 },
+          { x: 396, y: 250 },
+          { x: 454, y: 130 },
+          { x: 506, y: 250 },
+          { x: 552, y: 130 },
+          { x: 594, y: 250 },
+          { x: 632, y: 130 },
+          { x: 666, y: 250 },
+          { x: 696, y: 130 },
+          { x: 722, y: 250 },
+          { x: 744, y: 130 },
+          { x: 764, y: 250 },
+          { x: 780, y: 130 },
+          { x: 750, y: 250 },
+          { x: 716, y: 130 },
+          { x: 678, y: 250 },
+          { x: 636, y: 130 },
+          { x: 590, y: 250 }
+        ]
       }
     ];
 
@@ -1084,7 +1116,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on Level 3 zigzag lane seam
+    loadPattern(PATTERNS.length - 1); // Start on tightening zigzag seam
     requestAnimationFrame(render);
   </script>
 </body>
