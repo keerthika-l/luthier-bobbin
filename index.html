@@ -655,6 +655,38 @@
           { x: 636, y: 130 },
           { x: 590, y: 250 }
         ]
+      },
+      {
+        name: "19. L3: Quick-Turn Combo Run (20)",
+        slack: 1.03,
+        twoLanes: true,
+        timeLimit: 16,
+        timeBonus: 1.0,
+        beatMs: 560,
+        beatTol: 150,
+        switchIndices: [1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18],
+        points: [
+          { x: 185, y: 130 },
+          { x: 230, y: 250 },
+          { x: 275, y: 130 },
+          { x: 345, y: 130 },
+          { x: 385, y: 250 },
+          { x: 425, y: 130 },
+          { x: 465, y: 250 },
+          { x: 535, y: 250 },
+          { x: 575, y: 130 },
+          { x: 615, y: 250 },
+          { x: 655, y: 130 },
+          { x: 725, y: 130 },
+          { x: 760, y: 250 },
+          { x: 705, y: 130 },
+          { x: 650, y: 250 },
+          { x: 580, y: 250 },
+          { x: 530, y: 130 },
+          { x: 475, y: 250 },
+          { x: 420, y: 130 },
+          { x: 350, y: 130 }
+        ]
       }
     ];
 
@@ -1116,7 +1148,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on tightening zigzag seam
+    loadPattern(PATTERNS.length - 1); // Start on quick-turn combo run
     requestAnimationFrame(render);
   </script>
 </body>
