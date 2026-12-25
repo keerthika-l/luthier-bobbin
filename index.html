@@ -1075,6 +1075,50 @@
           { x: 645, y: 130 },
           { x: 605, y: 250 }
         ]
+      },
+      {
+        name: "30. L5: Accelerating Twin Seams (26)",
+        slack: 1.02,
+        twoLanes: true,
+        overlapSeam: true,
+        breakAfter: 12,
+        timeLimit: 18,
+        timeBonus: 0.9,
+        beatMs: 600,
+        minBeatMs: 380,
+        beatAccel: 10,
+        beatTol: 145,
+        switchIndices: [1, 2, 4, 6, 8, 10, 14, 15, 17, 19, 21, 23],
+        points: [
+          // Section 1: Left split seam (eyelets 1–13)
+          { x: 185, y: 130 },
+          { x: 225, y: 250 },
+          { x: 265, y: 130 },
+          { x: 310, y: 130 },
+          { x: 350, y: 250 },
+          { x: 395, y: 250 },
+          { x: 435, y: 130 },
+          { x: 475, y: 130 },
+          { x: 435, y: 250 },
+          { x: 390, y: 250 },
+          { x: 350, y: 130 },
+          { x: 305, y: 130 },
+          { x: 265, y: 250 },
+          // Section 2: Right split seam (eyelets 14–26)
+          { x: 520, y: 130 },
+          { x: 560, y: 250 },
+          { x: 600, y: 130 },
+          { x: 645, y: 130 },
+          { x: 685, y: 250 },
+          { x: 730, y: 250 },
+          { x: 770, y: 130 },
+          { x: 730, y: 130 },
+          { x: 685, y: 250 },
+          { x: 645, y: 250 },
+          { x: 600, y: 130 },
+          { x: 560, y: 130 },
+          { x: 520, y: 250 }
+        ]
       }
     ];
 
@@ -1189,10 +1233,13 @@
         let rhythmNote = "";
 
         if (isJump) {
-          rhythmNote = " Starting section 2!";
+          rhythmNote = " Starting section 2 — tempo keeps rising!";
         } else if (lastStitchTime !== null) {
           const dt = now - lastStitchTime;
-          const beatTarget = pat.beatMs || TARGET_BEAT_MS;
+          const baseBeat = pat.beatMs || TARGET_BEAT_MS;
+          const accel = pat.beatAccel ? currentStep * pat.beatAccel : 0;
+          const minBeat = pat.minBeatMs || 350;
+          const beatTarget = Math.max(minBeat, baseBeat - accel);
           const beatTol = pat.beatTol || BEAT_TOLERANCE_MS;
           if (Math.abs(dt - beatTarget) <= beatTol) {
             rhythmStreak += 1;
@@ -1200,14 +1247,14 @@
             if (pat.timeLimit && timeLeft !== null) {
               const bonus = pat.timeBonus || 1.0;
               timeLeft += bonus;
-              rhythmNote = ` Clean ${rhythmStreak}× (+${bonus.toFixed(1)}s)!`;
+              rhythmNote = ` Clean ${rhythmStreak}× (+${bonus.toFixed(1)}s, ${beatTarget}ms beat)!`;
             } else {
               rhythmNote = ` Steady ${rhythmStreak}×!`;
             }
           } else {
             rhythmStreak = 0;
             cost = segLen * 1.05; // uneven pace wastes a little tension
-            rhythmNote = dt < beatTarget ? " Too fast." : " A bit slow.";
+            rhythmNote = dt < beatTarget ? ` Too fast (${beatTarget}ms).` : ` Missed beat (${beatTarget}ms).`;
           }
         } else {
           rhythmStreak = 1;
@@ -1551,7 +1598,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on Level 5 twin split seams
+    loadPattern(PATTERNS.length - 1); // Start on accelerating twin seams
     requestAnimationFrame(render);
   </script>
 </body>
