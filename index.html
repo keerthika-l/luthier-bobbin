@@ -176,6 +176,82 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Prominent Centered Progress Panel */
+    .dash-hero {
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      background: linear-gradient(160deg, rgba(84, 55, 37, 0.94), rgba(52, 34, 23, 0.96));
+      border: 1.5px solid rgba(212, 166, 74, 0.58);
+      border-radius: 14px;
+      padding: 13px 18px;
+      text-align: center;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+    }
+
+    .dash-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+
+    .dash-hero-level {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: #fae8c4;
+      letter-spacing: 0.02em;
+    }
+
+    .dash-hero-sub {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      color: #e6cfa4;
+      margin-bottom: 8px;
+    }
+
+    .dash-hero-track {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(212, 166, 74, 0.35);
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .dash-hero-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #b88424, #f2cf78);
+      transition: width 260ms ease;
+    }
+
+    .dash-hero-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .level-card.selected {
+      border-color: #f3ce75;
+      box-shadow: 0 0 0 2px rgba(243, 206, 117, 0.38), 0 10px 22px rgba(0, 0, 0, 0.32);
+    }
+
+    button.danger {
+      border-color: rgba(226, 86, 78, 0.65);
+      color: #ffb8b3;
+      background: rgba(178, 58, 54, 0.22);
+    }
+
+    button.danger:hover:not(:disabled) {
+      background: rgba(178, 58, 54, 0.42);
     }
 
     .level-grid {
@@ -534,13 +610,29 @@
             <span id="dashProgressSummary">0 / 30 phases complete · 1 / 7 levels unlocked</span>
           </div>
           <div class="dash-actions">
+            <button id="dashHowBtn" class="ghost" type="button">How to Play</button>
+            <button id="dashSettingsBtn" class="ghost" type="button">Settings</button>
             <button id="dashMuteBtn" class="ghost" type="button">♪ Sound: On</button>
-            <button id="dashResetSaveBtn" class="ghost" type="button">Reset Save</button>
+            <button id="dashCompleteRestartBtn" class="danger" type="button">Complete Restart</button>
           </div>
         </div>
+
+        <div class="dash-hero" aria-live="polite">
+          <div class="dash-hero-top">
+            <span id="dashHeroLevel" class="dash-hero-level">Level 1 · Phase 1 / 30</span>
+            <span id="dashHeroDiff" class="badge easy">Easy</span>
+          </div>
+          <div id="dashHeroSub" class="dash-hero-sub">Overall Progress: 0 / 30 phases (0%)</div>
+          <div class="dash-hero-track"><div id="dashHeroFill" class="dash-hero-fill"></div></div>
+          <div class="dash-hero-actions">
+            <button id="dashHeroPlayBtn" class="primary" type="button">Play Selected Phase</button>
+            <button id="dashHeroRestartBtn" class="ghost" type="button">Restart Level</button>
+          </div>
+        </div>
+
         <div id="levelGrid" class="level-grid"></div>
         <div class="dash-foot">
-          <span>Controls: SPACE / Click to stitch on beat · W/S or ↑/↓ to switch lanes · R restart · Esc menu</span>
+          <span>Controls: SPACE / Click to stitch on beat · W/S or ↑/↓ to switch lanes · P pause · R restart</span>
           <span id="dashBestCombo">Best Combo: 0×</span>
         </div>
       </div>
@@ -958,8 +1050,16 @@
       const levelGrid = document.getElementById("levelGrid");
       const dashProgressSummary = document.getElementById("dashProgressSummary");
       const dashBestCombo = document.getElementById("dashBestCombo");
+      const dashHowBtn = document.getElementById("dashHowBtn");
+      const dashSettingsBtn = document.getElementById("dashSettingsBtn");
       const dashMuteBtn = document.getElementById("dashMuteBtn");
-      const dashResetSaveBtn = document.getElementById("dashResetSaveBtn");
+      const dashCompleteRestartBtn = document.getElementById("dashCompleteRestartBtn");
+      const dashHeroLevel = document.getElementById("dashHeroLevel");
+      const dashHeroDiff = document.getElementById("dashHeroDiff");
+      const dashHeroSub = document.getElementById("dashHeroSub");
+      const dashHeroFill = document.getElementById("dashHeroFill");
+      const dashHeroPlayBtn = document.getElementById("dashHeroPlayBtn");
+      const dashHeroRestartBtn = document.getElementById("dashHeroRestartBtn");
 
       const hudDashBtn = document.getElementById("hudDashBtn");
       const hudLevelPhase = document.getElementById("hudLevelPhase");
@@ -983,6 +1083,7 @@
       // ------------------------------------------------------------------
       const BOBBIN_POS = { x: 105, y: 316 };
       let screen = "title"; // "title" | "dashboard" | "playing" | "paused" | "modal"
+      let selectedLevelId = PHASES[save.resumePhase - 1]?.levelId || 1;
       let activePhase = PHASES[0];
       let currentStep = 0; // index of last stitched eyelet
       let activeLane = "A";
@@ -1079,13 +1180,35 @@
 
       function renderDashboard() {
         syncMuteButtons();
+        if (selectedLevelId > save.unlockedLevel) selectedLevelId = save.unlockedLevel;
         const totalDone = save.completedPhases.length;
+        const overallPct = Math.round((totalDone / 30) * 100);
         dashProgressSummary.textContent = `${totalDone} / 30 phases complete · ${save.unlockedLevel} / 7 levels unlocked`;
         dashBestCombo.textContent = `Best Combo: ${save.bestCombo}×`;
+
+        // Centered prominent progress summary for the currently selected level
+        const selLvl = LEVELS[selectedLevelId - 1];
+        const selPhases = [];
+        for (let p = selLvl.phaseStart; p <= selLvl.phaseEnd; p++) selPhases.push(p);
+        const selDoneCount = selPhases.filter(p => save.completedPhases.includes(p)).length;
+        const selNextPhase = selPhases.find(p => !save.completedPhases.includes(p)) || selLvl.phaseStart;
+
+        dashHeroLevel.textContent = `Level ${selLvl.id} · Phase ${selNextPhase} / 30`;
+        dashHeroDiff.textContent = selLvl.difficulty;
+        dashHeroDiff.className = `badge ${selLvl.diffClass}`;
+        dashHeroSub.textContent = `Overall Progress: ${totalDone} / 30 phases (${overallPct}%) · ${selLvl.theme} (${selDoneCount}/${selPhases.length})`;
+        dashHeroFill.style.width = `${overallPct}%`;
+        dashHeroPlayBtn.textContent = selDoneCount > 0 && selDoneCount < selPhases.length
+          ? `Resume Phase ${selNextPhase}`
+          : (selDoneCount === selPhases.length ? `Replay Level ${selLvl.id}` : `Play Phase ${selNextPhase}`);
+        dashHeroPlayBtn.onclick = () => startPhase(selDoneCount === selPhases.length ? selLvl.phaseStart : selNextPhase);
+        dashHeroRestartBtn.onclick = () => startPhase(selLvl.phaseStart);
+
         levelGrid.innerHTML = "";
 
         LEVELS.forEach(lvl => {
           const unlocked = lvl.id <= save.unlockedLevel;
+          const isSelected = lvl.id === selectedLevelId;
           const lvlPhases = [];
           for (let p = lvl.phaseStart; p <= lvl.phaseEnd; p++) lvlPhases.push(p);
           const doneCount = lvlPhases.filter(p => save.completedPhases.includes(p)).length;
@@ -1093,7 +1216,15 @@
           const nextPhase = lvlPhases.find(p => !save.completedPhases.includes(p)) || lvl.phaseStart;
 
           const card = document.createElement("div");
-          card.className = `level-card ${unlocked ? "unlocked" : "locked"} ${completed ? "completed" : ""}`;
+          card.className = `level-card ${unlocked ? "unlocked" : "locked"} ${completed ? "completed" : ""} ${isSelected ? "selected" : ""}`;
+          if (unlocked) {
+            card.style.cursor = "pointer";
+            card.addEventListener("click", (e) => {
+              if (e.target.tagName === "BUTTON") return;
+              selectedLevelId = lvl.id;
+              renderDashboard();
+            });
+          }
           const phaseRange = lvl.phaseStart === lvl.phaseEnd
             ? `Phase ${lvl.phaseStart}`
             : `Phases ${lvl.phaseStart}–${lvl.phaseEnd}`;
@@ -1118,19 +1249,71 @@
           resumeBtn.className = "primary";
           resumeBtn.disabled = !unlocked;
           resumeBtn.textContent = doneCount > 0 && !completed ? `Resume P${nextPhase}` : (completed ? "Replay" : `Play P${lvl.phaseStart}`);
-          resumeBtn.onclick = () => startPhase(completed ? lvl.phaseStart : nextPhase);
+          resumeBtn.onclick = () => { selectedLevelId = lvl.id; startPhase(completed ? lvl.phaseStart : nextPhase); };
 
           const restartBtn = document.createElement("button");
           restartBtn.className = "ghost";
           restartBtn.disabled = !unlocked;
           restartBtn.textContent = "Restart";
-          restartBtn.onclick = () => startPhase(lvl.phaseStart);
+          restartBtn.onclick = () => { selectedLevelId = lvl.id; startPhase(lvl.phaseStart); };
 
           btnRow.appendChild(resumeBtn);
           if (lvlPhases.length > 1) btnRow.appendChild(restartBtn);
           card.appendChild(btnRow);
           levelGrid.appendChild(card);
         });
+      }
+
+      function completeRestart() {
+        try { localStorage.removeItem(SAVE_KEY); } catch {}
+        save = defaultSave();
+        persistSave();
+        selectedLevelId = 1;
+        syncMuteButtons();
+        showTitleCard();
+      }
+
+      function openHowToPlay() {
+        showModal(
+          "How to Play",
+          "Guide the tensioned thread from the wind-driven wooden bobbin through every brass eyelet on the beat before the spool or timer runs out.",
+          [
+            { value: "SPACE / Click", label: "Stitch on Beat" },
+            { value: "↑/↓ · W/S", label: "Switch Lanes" },
+            { value: "P / R / Esc", label: "Pause / Reset" }
+          ],
+          [
+            { label: "Got It", primary: true, onClick: showDashboard }
+          ]
+        );
+      }
+
+      function openSettings() {
+        showModal(
+          "Settings",
+          "Toggle workshop audio or reset all saved progress to return to the opening title card.",
+          [
+            { value: save.muted ? "Off" : "On", label: "Sound" },
+            { value: `${save.completedPhases.length} / 30`, label: "Phases" },
+            { value: `Level ${save.unlockedLevel}`, label: "Unlocked" }
+          ],
+          [
+            {
+              label: save.muted ? "Turn Sound On" : "Turn Sound Off",
+              onClick: () => {
+                save.muted = !save.muted;
+                persistSave();
+                syncMuteButtons();
+                openSettings();
+              }
+            },
+            {
+              label: "Complete Restart",
+              onClick: completeRestart
+            },
+            { label: "Close", primary: true, onClick: showDashboard }
+          ]
+        );
       }
 
       function startPhase(phaseNum) {
@@ -1389,17 +1572,18 @@
       function togglePause() {
         if (screen === "playing") {
           screen = "paused";
+          const lvl = LEVELS[activePhase.levelId - 1];
           showModal(
             "Paused",
-            `Level ${activePhase.levelId} · Phase ${activePhase.num}: ${activePhase.title}`,
+            `Level ${lvl.id} (${lvl.difficulty}) · Phase ${activePhase.num}/30: ${activePhase.title}`,
             [
               { value: `${currentStep + 1} / ${activePhase.points.length}`, label: "Eyelets" },
               { value: `${combo}×`, label: "Combo" },
               { value: `${timeLeft.toFixed(1)}s`, label: "Time" }
             ],
             [
-              { label: "Dashboard", onClick: showDashboard },
-              { label: "Restart", onClick: () => startPhase(activePhase.num) },
+              { label: "Return to Dashboard", onClick: showDashboard },
+              { label: "Restart Phase", onClick: () => startPhase(activePhase.num) },
               { label: "Resume", primary: true, onClick: () => { screen = "playing"; modalScreen.classList.add("hidden"); } }
             ]
           );
@@ -1413,13 +1597,11 @@
       // 6. Controls
       // ------------------------------------------------------------------
       titleScreen.addEventListener("click", () => { ensureAudio(); showDashboard(); });
+      dashHowBtn.addEventListener("click", openHowToPlay);
+      dashSettingsBtn.addEventListener("click", openSettings);
       dashMuteBtn.addEventListener("click", () => { save.muted = !save.muted; persistSave(); syncMuteButtons(); });
       hudMuteBtn.addEventListener("click", () => { save.muted = !save.muted; persistSave(); syncMuteButtons(); });
-      dashResetSaveBtn.addEventListener("click", () => {
-        save = defaultSave();
-        persistSave();
-        renderDashboard();
-      });
+      dashCompleteRestartBtn.addEventListener("click", completeRestart);
       hudDashBtn.addEventListener("click", showDashboard);
       hudPauseBtn.addEventListener("click", togglePause);
       hudRestartBtn.addEventListener("click", () => startPhase(activePhase.num));
