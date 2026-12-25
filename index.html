@@ -395,6 +395,30 @@
           { x: 755, y: 235 },
           { x: 785, y: 135 }
         ]
+      },
+      {
+        name: "10. Long Hairpin Seam (16)",
+        slack: 1.05,
+        beatMs: 850,
+        beatTol: 260,
+        points: [
+          { x: 195, y: 95 },
+          { x: 300, y: 95 },
+          { x: 405, y: 95 },
+          { x: 510, y: 95 },
+          { x: 615, y: 95 },
+          { x: 730, y: 95 },
+          { x: 775, y: 150 },
+          { x: 685, y: 190 },
+          { x: 580, y: 190 },
+          { x: 475, y: 190 },
+          { x: 370, y: 190 },
+          { x: 265, y: 190 },
+          { x: 205, y: 240 },
+          { x: 290, y: 285 },
+          { x: 430, y: 285 },
+          { x: 570, y: 285 }
+        ]
       }
     ];
 
@@ -790,7 +814,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on the winding seam pattern
+    loadPattern(PATTERNS.length - 1); // Start on the long hairpin seam pattern
     render();
   </script>
 </body>
