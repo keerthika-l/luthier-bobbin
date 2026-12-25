@@ -88,7 +88,7 @@
 
     .hud {
       display: grid;
-      grid-template-columns: 1fr auto auto;
+      grid-template-columns: 1fr auto auto auto;
       gap: 16px;
       align-items: center;
       margin-bottom: 14px;
@@ -236,7 +236,8 @@
         <div class="stats" id="lengthLabel">0 / 0 px</div>
       </div>
       <div class="stats" id="stepLabel">Eyelet 1 / 1</div>
-      <div class="stats" id="rhythmLabel">Rhythm: —</div>
+      <div class="stats" id="rhythmLabel">Combo: —</div>
+      <div class="stats" id="timerLabel" style="display: none;">Time: —</div>
     </section>
 
     <div class="stage-wrap">
@@ -261,6 +262,7 @@
     const lengthLabel = document.getElementById("lengthLabel");
     const stepLabel = document.getElementById("stepLabel");
     const rhythmLabel = document.getElementById("rhythmLabel");
+    const timerLabel = document.getElementById("timerLabel");
     const meterFill = document.getElementById("meterFill");
     const messageEl = document.getElementById("message");
 
@@ -499,6 +501,36 @@
           { x: 340, y: 250 },
           { x: 265, y: 250 }
         ]
+      },
+      {
+        name: "14. L2: Long Split Seam — Timed (18)",
+        slack: 1.05,
+        twoLanes: true,
+        timeLimit: 18,
+        timeBonus: 1.2,
+        beatMs: 800,
+        beatTol: 250,
+        switchIndices: [3, 6, 10, 14],
+        points: [
+          { x: 185, y: 130 },
+          { x: 255, y: 130 },
+          { x: 325, y: 130 },
+          { x: 395, y: 250 },
+          { x: 465, y: 250 },
+          { x: 535, y: 250 },
+          { x: 605, y: 130 },
+          { x: 675, y: 130 },
+          { x: 745, y: 130 },
+          { x: 775, y: 190 },
+          { x: 745, y: 250 },
+          { x: 675, y: 250 },
+          { x: 605, y: 250 },
+          { x: 535, y: 250 },
+          { x: 465, y: 130 },
+          { x: 395, y: 130 },
+          { x: 325, y: 130 },
+          { x: 255, y: 130 }
+        ]
       }
     ];
 
@@ -514,6 +546,8 @@
     let pulse = 0;
     let lastStitchTime = null;
     let rhythmStreak = 0;
+    let timeLeft = null;
+    let lastFrameTime = null;
     const TARGET_BEAT_MS = 950;
     const BEAT_TOLERANCE_MS = 380;
 
@@ -551,6 +585,8 @@
       gameState = "playing";
       lastStitchTime = null;
       rhythmStreak = 0;
+      timeLeft = pat.timeLimit || null;
+      lastFrameTime = null;
       const minNeeded = totalPatternLength(pat);
       maxThread = Math.round(minNeeded * pat.slack);
       nextBtn.style.display = "none";
@@ -575,6 +611,12 @@
       lengthLabel.textContent = `${Math.round(remaining)} / ${maxThread} px`;
       stepLabel.textContent = `Eyelet ${currentStep + 1} / ${pat.points.length}`;
       rhythmLabel.textContent = rhythmStreak > 0 ? `Combo: ${rhythmStreak}×` : "Combo: —";
+      if (pat.timeLimit) {
+        timerLabel.style.display = "block";
+        timerLabel.textContent = `Time: ${Math.max(0, timeLeft || 0).toFixed(1)}s`;
+      } else {
+        timerLabel.style.display = "none";
+      }
       undoBtn.disabled = history.length === 0 || gameState === "win";
     }
 
@@ -611,7 +653,13 @@
           if (Math.abs(dt - beatTarget) <= beatTol) {
             rhythmStreak += 1;
             cost = segLen * 0.96; // steady stitch saves a touch of thread
-            rhythmNote = ` Steady ${rhythmStreak}×!`;
+            if (pat.timeLimit && timeLeft !== null) {
+              const bonus = pat.timeBonus || 1.0;
+              timeLeft += bonus;
+              rhythmNote = ` Clean ${rhythmStreak}× (+${bonus.toFixed(1)}s)!`;
+            } else {
+              rhythmNote = ` Steady ${rhythmStreak}×!`;
+            }
           } else {
             rhythmStreak = 0;
             cost = segLen * 1.05; // uneven pace wastes a little tension
@@ -922,7 +970,20 @@
       });
     }
 
-    function render() {
+    function render(now) {
+      if (lastFrameTime !== null && gameState === "playing") {
+        const pat = PATTERNS[patternIndex];
+        if (pat.timeLimit && timeLeft !== null && currentStep > 0) {
+          timeLeft -= (now - lastFrameTime) / 1000;
+          if (timeLeft <= 0) {
+            timeLeft = 0;
+            gameState = "lose";
+            setMessage("Time's up! Reset to try the split seam again.", "lose");
+          }
+          updateHUD();
+        }
+      }
+      lastFrameTime = now;
       pulse += 1;
       drawFabric();
       drawBobbin();
@@ -931,8 +992,8 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on split seam with marked switches
-    render();
+    loadPattern(PATTERNS.length - 1); // Start on timed long split seam
+    requestAnimationFrame(render);
   </script>
 </body>
 </html>
