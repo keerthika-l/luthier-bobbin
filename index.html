@@ -338,23 +338,24 @@
         ]
       },
       {
-        name: "6. Luthier Double Seam (14)",
-        slack: 1.06,
+        name: "7. Curved S-Seam (14)",
+        slack: 1.07,
+        curved: true,
         points: [
-          { x: 200, y: 110 },
-          { x: 290, y: 110 },
-          { x: 380, y: 110 },
-          { x: 470, y: 110 },
-          { x: 560, y: 110 },
-          { x: 650, y: 110 },
-          { x: 740, y: 110 },
-          { x: 770, y: 190 },
-          { x: 740, y: 270 },
-          { x: 650, y: 270 },
-          { x: 560, y: 270 },
-          { x: 470, y: 270 },
-          { x: 380, y: 270 },
-          { x: 290, y: 270 }
+          { x: 190, y: 190 },
+          { x: 225, y: 120 },
+          { x: 280, y: 86 },
+          { x: 345, y: 98 },
+          { x: 400, y: 150 },
+          { x: 435, y: 220 },
+          { x: 480, y: 278 },
+          { x: 545, y: 294 },
+          { x: 610, y: 266 },
+          { x: 655, y: 205 },
+          { x: 695, y: 140 },
+          { x: 740, y: 108 },
+          { x: 778, y: 138 },
+          { x: 785, y: 205 }
         ]
       }
     ];
@@ -429,7 +430,7 @@
       meterFill.style.width = `${pct}%`;
       lengthLabel.textContent = `${Math.round(remaining)} / ${maxThread} px`;
       stepLabel.textContent = `Eyelet ${currentStep + 1} / ${pat.points.length}`;
-      rhythmLabel.textContent = rhythmStreak > 0 ? `Rhythm: ${rhythmStreak}× steady` : "Rhythm: —";
+      rhythmLabel.textContent = rhythmStreak > 0 ? `Combo: ${rhythmStreak}×` : "Combo: —";
       undoBtn.disabled = history.length === 0 || gameState === "win";
     }
 
@@ -619,16 +620,30 @@
       const pat = PATTERNS[patternIndex];
       const pts = pat.points;
 
+      // Helper to trace straight or smooth curved seam path
+      function traceSeam(upToIdx) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        if (pat.curved && upToIdx >= 1) {
+          for (let i = 1; i < upToIdx; i++) {
+            const xc = (pts[i].x + pts[i + 1].x) / 2;
+            const yc = (pts[i].y + pts[i + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+          }
+          ctx.lineTo(pts[upToIdx].x, pts[upToIdx].y);
+        } else {
+          for (let i = 1; i <= upToIdx; i++) {
+            ctx.lineTo(pts[i].x, pts[i].y);
+          }
+        }
+      }
+
       // Guide line (dashed chalk mark)
       ctx.save();
       ctx.setLineDash([7, 7]);
       ctx.strokeStyle = "rgba(110, 95, 83, 0.4)";
       ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) {
-        ctx.lineTo(pts[i].x, pts[i].y);
-      }
+      traceSeam(pts.length - 1);
       ctx.stroke();
       ctx.restore();
 
@@ -646,24 +661,21 @@
       // Stitched thread segments
       if (currentStep > 0) {
         ctx.save();
+        ctx.translate(2, 3);
         ctx.strokeStyle = "rgba(44, 36, 30, 0.18)";
         ctx.lineWidth = 6;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x + 2, pts[0].y + 3);
-        for (let i = 1; i <= currentStep; i++) {
-          ctx.lineTo(pts[i].x + 2, pts[i].y + 3);
-        }
+        traceSeam(currentStep);
         ctx.stroke();
+        ctx.restore();
 
+        ctx.save();
         ctx.strokeStyle = "#b33939";
         ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i <= currentStep; i++) {
-          ctx.lineTo(pts[i].x, pts[i].y);
-        }
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        traceSeam(currentStep);
         ctx.stroke();
         ctx.restore();
       }
@@ -729,7 +741,7 @@
     }
 
     initSelect();
-    loadPattern(4); // Start on the longer Atelier Wave seam pattern
+    loadPattern(PATTERNS.length - 1); // Start on the curved S-seam pattern
     render();
   </script>
 </body>
