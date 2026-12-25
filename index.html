@@ -1665,21 +1665,6 @@
         ctx.restore();
       }
 
-      // Level 7 mirrored second crossing decoy thread
-      if (pat.doubleCross) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(140, 106, 35, 0.24)";
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([4, 5]);
-        ctx.beginPath();
-        ctx.moveTo(185, 130);
-        for (let x = 235; x <= 765; x += 50) {
-          ctx.lineTo(x, ((x - 185) / 50) % 2 === 0 ? 130 : 250);
-        }
-        ctx.stroke();
-        ctx.restore();
-      }
-
       // Live preview thread toward cursor
       if (gameState === "playing" && pointer && currentStep < pts.length - 1) {
         const cur = pts[currentStep];
@@ -1690,21 +1675,6 @@
         ctx.beginPath();
         ctx.moveTo(cur.x, cur.y);
         ctx.lineTo(pointer.x, pointer.y);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Level 7 mirrored second crossing decoy thread
-      if (pat.doubleCross) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(140, 106, 35, 0.24)";
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([4, 5]);
-        ctx.beginPath();
-        ctx.moveTo(185, 130);
-        for (let x = 235; x <= 765; x += 50) {
-          ctx.lineTo(x, ((x - 185) / 50) % 2 === 0 ? 130 : 250);
-        }
         ctx.stroke();
         ctx.restore();
       }
