@@ -88,7 +88,7 @@
 
     .hud {
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: 1fr auto auto;
       gap: 16px;
       align-items: center;
       margin-bottom: 14px;
@@ -236,6 +236,7 @@
         <div class="stats" id="lengthLabel">0 / 0 px</div>
       </div>
       <div class="stats" id="stepLabel">Eyelet 1 / 1</div>
+      <div class="stats" id="rhythmLabel">Rhythm: —</div>
     </section>
 
     <div class="stage-wrap">
@@ -243,7 +244,7 @@
     </div>
 
     <div class="status-banner">
-      <div id="message">Click the glowing eyelet to pull the next stitch.</div>
+      <div id="message">Click each glowing eyelet on the beat to keep a steady rhythm.</div>
       <button id="nextBtn" type="button" class="primary" style="display: none;">Next Pattern</button>
     </div>
   </main>
@@ -259,6 +260,7 @@
     const spoolLabel = document.getElementById("spoolLabel");
     const lengthLabel = document.getElementById("lengthLabel");
     const stepLabel = document.getElementById("stepLabel");
+    const rhythmLabel = document.getElementById("rhythmLabel");
     const meterFill = document.getElementById("meterFill");
     const messageEl = document.getElementById("message");
 
@@ -316,6 +318,44 @@
           { x: 700, y: 275 },
           { x: 760, y: 190 }
         ]
+      },
+      {
+        name: "5. Long Atelier Wave (12)",
+        slack: 1.09,
+        points: [
+          { x: 200, y: 190 },
+          { x: 265, y: 105 },
+          { x: 330, y: 190 },
+          { x: 395, y: 275 },
+          { x: 460, y: 190 },
+          { x: 525, y: 105 },
+          { x: 590, y: 190 },
+          { x: 655, y: 275 },
+          { x: 720, y: 190 },
+          { x: 775, y: 120 },
+          { x: 775, y: 260 },
+          { x: 710, y: 260 }
+        ]
+      },
+      {
+        name: "6. Luthier Double Seam (14)",
+        slack: 1.06,
+        points: [
+          { x: 200, y: 110 },
+          { x: 290, y: 110 },
+          { x: 380, y: 110 },
+          { x: 470, y: 110 },
+          { x: 560, y: 110 },
+          { x: 650, y: 110 },
+          { x: 740, y: 110 },
+          { x: 770, y: 190 },
+          { x: 740, y: 270 },
+          { x: 650, y: 270 },
+          { x: 560, y: 270 },
+          { x: 470, y: 270 },
+          { x: 380, y: 270 },
+          { x: 290, y: 270 }
+        ]
       }
     ];
 
@@ -325,10 +365,14 @@
     let currentStep = 0; // index of the last reached eyelet
     let maxThread = 0;
     let usedThread = 0;
-    let history = []; // stack of segment lengths
+    let history = []; // stack of segment costs
     let pointer = null;
     let gameState = "playing"; // "playing" | "win" | "lose"
     let pulse = 0;
+    let lastStitchTime = null;
+    let rhythmStreak = 0;
+    const TARGET_BEAT_MS = 950;
+    const BEAT_TOLERANCE_MS = 380;
 
     function dist(a, b) {
       return Math.hypot(b.x - a.x, b.y - a.y);
@@ -360,10 +404,12 @@
       usedThread = 0;
       history = [];
       gameState = "playing";
+      lastStitchTime = null;
+      rhythmStreak = 0;
       const minNeeded = totalPatternLength(pat.points);
       maxThread = Math.round(minNeeded * pat.slack);
       nextBtn.style.display = "none";
-      setMessage("Click the glowing eyelet to pull the next stitch.", "");
+      setMessage("Click each glowing eyelet on the beat to keep a steady rhythm.", "");
       updateHUD();
     }
 
@@ -383,6 +429,7 @@
       meterFill.style.width = `${pct}%`;
       lengthLabel.textContent = `${Math.round(remaining)} / ${maxThread} px`;
       stepLabel.textContent = `Eyelet ${currentStep + 1} / ${pat.points.length}`;
+      rhythmLabel.textContent = rhythmStreak > 0 ? `Rhythm: ${rhythmStreak}× steady` : "Rhythm: —";
       undoBtn.disabled = history.length === 0 || gameState === "win";
     }
 
@@ -404,27 +451,48 @@
 
       const target = pat.points[nextIdx];
       if (dist(pt, target) <= 28) {
+        const now = performance.now();
         const segLen = dist(pat.points[currentStep], target);
-        if (usedThread + segLen > maxThread) {
+        let cost = segLen;
+        let rhythmNote = "";
+
+        if (lastStitchTime !== null) {
+          const dt = now - lastStitchTime;
+          if (Math.abs(dt - TARGET_BEAT_MS) <= BEAT_TOLERANCE_MS) {
+            rhythmStreak += 1;
+            cost = segLen * 0.96; // steady stitch saves a touch of thread
+            rhythmNote = ` Steady ${rhythmStreak}×!`;
+          } else {
+            rhythmStreak = 0;
+            cost = segLen * 1.05; // uneven pace wastes a little tension
+            rhythmNote = dt < TARGET_BEAT_MS ? " Too fast." : " A bit slow.";
+          }
+        } else {
+          rhythmStreak = 1;
+          rhythmNote = " Good start — keep that pace.";
+        }
+        lastStitchTime = now;
+
+        if (usedThread + cost > maxThread) {
           usedThread = maxThread;
           gameState = "lose";
           setMessage("Spool empty! Reset or undo to try again.", "lose");
           updateHUD();
           return;
         }
-        usedThread += segLen;
-        history.push(segLen);
+        usedThread += cost;
+        history.push(cost);
         currentStep = nextIdx;
 
         if (currentStep === pat.points.length - 1) {
           gameState = "win";
           const pctLeft = Math.round(((maxThread - usedThread) / maxThread) * 100);
-          setMessage(`Seam complete with ${pctLeft}% thread left on the spool!`, "win");
+          setMessage(`Seam complete with ${pctLeft}% thread left and a ${rhythmStreak}× steady finish!`, "win");
           if (patternIndex < PATTERNS.length - 1) {
             nextBtn.style.display = "inline-block";
           }
         } else {
-          setMessage(`Stitched! ${pat.points.length - 1 - currentStep} eyelet(s) remaining.`, "");
+          setMessage(`Stitched! ${pat.points.length - 1 - currentStep} eyelet(s) left.${rhythmNote}`, "");
         }
         updateHUD();
       }
@@ -661,7 +729,7 @@
     }
 
     initSelect();
-    loadPattern(0);
+    loadPattern(4); // Start on the longer Atelier Wave seam pattern
     render();
   </script>
 </body>
