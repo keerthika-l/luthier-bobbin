@@ -561,6 +561,38 @@
           { x: 305, y: 250 },
           { x: 405, y: 250 }
         ]
+      },
+      {
+        name: "16. L2: Rapid Split Seam — Finale (20)",
+        slack: 1.03,
+        twoLanes: true,
+        timeLimit: 16,
+        timeBonus: 1.0,
+        beatMs: 660,
+        beatTol: 170,
+        switchIndices: [2, 4, 6, 8, 11, 13, 15, 17],
+        points: [
+          { x: 185, y: 130 },
+          { x: 255, y: 130 },
+          { x: 310, y: 250 },
+          { x: 380, y: 250 },
+          { x: 435, y: 130 },
+          { x: 505, y: 130 },
+          { x: 560, y: 250 },
+          { x: 630, y: 250 },
+          { x: 685, y: 130 },
+          { x: 765, y: 130 },
+          { x: 765, y: 250 },
+          { x: 685, y: 130 },
+          { x: 615, y: 130 },
+          { x: 560, y: 250 },
+          { x: 490, y: 250 },
+          { x: 435, y: 130 },
+          { x: 365, y: 130 },
+          { x: 310, y: 250 },
+          { x: 240, y: 250 },
+          { x: 185, y: 250 }
+        ]
       }
     ];
 
@@ -1022,7 +1054,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on sharp split seam
+    loadPattern(PATTERNS.length - 1); // Start on rapid split seam finale
     requestAnimationFrame(render);
   </script>
 </body>
