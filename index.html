@@ -444,6 +444,35 @@
           { x: 275, y: 250 },
           { x: 195, y: 250 }
         ]
+      },
+      {
+        name: "12. L2: Extended Dual-Lane Run (20)",
+        slack: 1.04,
+        twoLanes: true,
+        beatMs: 780,
+        beatTol: 220,
+        points: [
+          { x: 185, y: 130 },
+          { x: 250, y: 130 },
+          { x: 315, y: 250 },
+          { x: 380, y: 250 },
+          { x: 445, y: 130 },
+          { x: 510, y: 130 },
+          { x: 575, y: 250 },
+          { x: 640, y: 250 },
+          { x: 705, y: 130 },
+          { x: 770, y: 130 },
+          { x: 770, y: 250 },
+          { x: 705, y: 250 },
+          { x: 640, y: 130 },
+          { x: 575, y: 130 },
+          { x: 510, y: 250 },
+          { x: 445, y: 250 },
+          { x: 380, y: 130 },
+          { x: 315, y: 130 },
+          { x: 250, y: 250 },
+          { x: 185, y: 250 }
+        ]
       }
     ];
 
@@ -858,7 +887,7 @@
     }
 
     initSelect();
-    loadPattern(PATTERNS.length - 1); // Start on Level 2 two-lane seam
+    loadPattern(PATTERNS.length - 1); // Start on extended dual-lane run
     render();
   </script>
 </body>
