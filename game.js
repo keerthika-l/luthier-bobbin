@@ -43,39 +43,49 @@
     y: 96,
   });
 
-  // 24 x 13 text maps (6-10 seals per map):
+  // 24 x 13 text maps:
   // '.' empty | '#' blocker | 'E' emitter | 'S' seal | 'A' aperture | '>','<','^','v' conveyor
-  const MAPS = [
-    [
-      "########################",
-      "#E>>>>>A>>>>S>>>v....S.#",
-      "#...............v......#",
-      "#..####......S..v..S...#",
-      "#..#..#..>>>>A>>v..^...#",
-      "#..#..#..^.........^...#",
-      "#E>>>>>>A>>>S...####...#",
-      "#..#..#..^......#..#...#",
-      "#..####..^..S...#..#...#",
-      "#........^......####...#",
-      "#..E>>>>>A>>>>>>S...v..#",
-      "#...................S..#",
-      "########################",
-    ],
-    [
-      "########################",
-      "#E>>>>v..S.....E>>>>v..#",
-      "#.....v..####.......v..#",
-      "#.....>>>A..#..S<<<<<..#",
-      "#..S.....#..#......S...#",
-      "#..###...#..####..A..###",
-      "#..#S#...v........^..#.#",
-      "#E>>>>>A>>>>v..S..^..#.#",
-      "#..###......v..S..^..###",
-      "#.........####.v..^..S.#",
-      "#..E>>>>>>A..#.>>>^....#",
-      "#..S......####.........#",
-      "########################",
-    ],
+  const LEVELS = [
+    {
+      name: "Tutorial",
+      noInk: true,
+      tip: "Click a wax seal (or press Space) to narrow the beam — fill the aperture for 2s to win!",
+      rows: [
+        "########################",
+        "#......................#",
+        "#......................#",
+        "#......................#",
+        "#......................#",
+        "#......................#",
+        "#..E>>>S>>>>S>>>A>>#...#",
+        "#......................#",
+        "#......................#",
+        "#......................#",
+        "#......................#",
+        "#......................#",
+        "########################",
+      ],
+    },
+    {
+      name: "Folio II",
+      noInk: false,
+      tip: "Ink bolts creep in from the edges — burn them away with a narrow beam!",
+      rows: [
+        "########################",
+        "#E>>>>v..S.....E>>>>v..#",
+        "#.....v..####.......v..#",
+        "#.....>>>A..#..S<<<<<..#",
+        "#..S.....#..#......S...#",
+        "#..###...#..####..A..###",
+        "#..#S#...v........^..#.#",
+        "#E>>>>>A>>>>v..S..^..#.#",
+        "#..###......v..S..^..###",
+        "#.........####.v..^..S.#",
+        "#..E>>>>>>A..#.>>>^....#",
+        "#..S......####.........#",
+        "########################",
+      ],
+    },
   ];
 
   const PAGE = Object.freeze({
@@ -228,6 +238,9 @@
   }
 
   function updateInkBolts(dt) {
+    const level = LEVELS[G.mapIndex];
+    if (level && level.noInk) return;
+
     G.inkSpawnTimer -= dt;
     if (G.inkSpawnTimer <= 0 && G.inkBolts.length < INK_MAX_BOLTS) {
       spawnInkBolt();
@@ -545,7 +558,7 @@
     energyWarn: 0,
     activations: 0,
     mapIndex: 0,
-    grid: parseTextMap(MAPS[0]),
+    grid: parseTextMap(LEVELS[0].rows),
     beams: [],
     litSeals: 0,
     totalSeals: 0,
@@ -831,15 +844,29 @@
     }
 
     if (G.state === STATES.WIN) {
+      const hasNext = G.mapIndex < LEVELS.length - 1;
       overlayEyebrow.textContent = "WIN";
-      overlayTitle.textContent = "You Win!";
-      overlayDesc.textContent = "Completed the run. Ready for another round?";
+      overlayTitle.textContent = hasNext ? "Tutorial Clear!" : "You Win!";
+      overlayDesc.textContent = hasNext
+        ? "You narrowed the beam and filled the aperture. Ready for Folio II?"
+        : "Completed the run. Ready for another round?";
       overlayTime.textContent = formatTime(G.elapsed);
       overlayStats.hidden = false;
-      overlayActions.append(
-        makeButton("Play Again", "btn-primary", startGame),
-        makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
-      );
+      if (hasNext) {
+        overlayActions.append(
+          makeButton("Next Level", "btn-primary", () => {
+            G.mapIndex += 1;
+            startGame();
+          }),
+          makeButton("Play Again", "btn-secondary", startGame),
+          makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
+        );
+      } else {
+        overlayActions.append(
+          makeButton("Play Again", "btn-primary", startGame),
+          makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
+        );
+      }
       return;
     }
 
@@ -874,11 +901,13 @@
     G.activePulse = 0;
     G.energyWarn = 0;
     G.activations = 0;
-    G.grid = parseTextMap(MAPS[G.mapIndex]);
+    G.grid = parseTextMap(LEVELS[G.mapIndex].rows);
     G.inkBolts = [];
     G.inkSpawnTimer = 1.5;
     G.corruption = 0;
     G.boltsCleared = 0;
+    G.filledApertures = 0;
+    G.totalApertures = 0;
     updateBeams();
     G.lastAction = "Ready";
     G.history = [];
@@ -939,6 +968,10 @@
       }
       G.filledApertures = filledCount;
       G.totalApertures = totalAp;
+      if (totalAp > 0 && filledCount === totalAp) {
+        G.lastAction = "Aperture filled — Victory!";
+        setState(STATES.WIN);
+      }
     }
   }
 
@@ -1965,6 +1998,33 @@
     ctx.restore();
   }
 
+  function drawTipBanner() {
+    const level = LEVELS[G.mapIndex];
+    if (!level || !level.tip || G.state !== STATES.PLAYING) return;
+
+    const text = `TIP: ${level.tip}`;
+    const bx = GRID.x + 28;
+    const bw = GRID.w - 56;
+    const bh = 28;
+    const by = GRID.y + GRID.h - 46;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(44, 30, 14, 0.86)";
+    ctx.strokeStyle = "rgba(229, 184, 105, 0.6)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f7e5b6";
+    ctx.font = 'italic 600 12px Georgia, "Times New Roman", serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
+    ctx.restore();
+  }
+
   function render() {
     const bg = ctx.createRadialGradient(
       WIDTH / 2,
@@ -1986,6 +2046,7 @@
     drawGridMap();
     drawInkBolts();
     drawCorruptionBar();
+    drawTipBanner();
     drawSealDock();
     drawHud();
     drawMouseReticle();
