@@ -117,23 +117,26 @@
 
   function parseTextMap(rows) {
     const grid = [];
+    let sealIdx = 0;
     for (let r = 0; r < GRID_ROWS; r += 1) {
       const line = rows[r] || "";
       const row = [];
       for (let c = 0; c < GRID_COLS; c += 1) {
         const ch = line[c] || ".";
         if (ch === "#") {
-          row.push({ type: "blocker", dir: null, row: r, col: c, lit: false });
+          row.push({ type: "blocker", dir: null, row: r, col: c, lit: false, level: 0 });
         } else if (ch === "E") {
-          row.push({ type: "emitter", dir: null, row: r, col: c, lit: false });
+          row.push({ type: "emitter", dir: null, row: r, col: c, lit: false, level: 0 });
         } else if (ch === "S") {
-          row.push({ type: "seal", dir: null, row: r, col: c, lit: false });
+          const level = (sealIdx % 5) + 1; // narrowing level 1..5
+          sealIdx += 1;
+          row.push({ type: "seal", dir: null, row: r, col: c, lit: false, level });
         } else if (ch === "A") {
-          row.push({ type: "aperture", dir: null, row: r, col: c, lit: false });
+          row.push({ type: "aperture", dir: null, row: r, col: c, lit: false, level: 0 });
         } else if (ch === ">" || ch === "<" || ch === "^" || ch === "v") {
-          row.push({ type: "conveyor", dir: ch, row: r, col: c, lit: false });
+          row.push({ type: "conveyor", dir: ch, row: r, col: c, lit: false, level: 0 });
         } else {
-          row.push({ type: "empty", dir: null, row: r, col: c, lit: false });
+          row.push({ type: "empty", dir: null, row: r, col: c, lit: false, level: 0 });
         }
       }
       grid.push(row);
@@ -865,46 +868,93 @@
     ctx.restore();
   }
 
-  function drawSeal(x, y, s, lit) {
+  function drawSeal(x, y, s, lit, level, row, col) {
     const cx = x + s / 2;
     const cy = y + s / 2;
-    const r = s * 0.38;
+    const baseR = s * 0.42;
+    const lv = Math.max(1, Math.min(5, level || 1));
 
     ctx.save();
     ctx.translate(cx, cy);
 
     // Warm halo when struck by a glowing emitter cone
     if (lit) {
-      const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.9);
+      const halo = ctx.createRadialGradient(0, 0, baseR * 0.4, 0, 0, baseR * 1.9);
       halo.addColorStop(0, "rgba(255, 224, 128, 0.72)");
       halo.addColorStop(1, "rgba(255, 196, 72, 0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+      ctx.arc(0, 0, baseR * 1.9, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Crimson wax circle (brightens when energized)
-    ctx.fillStyle = lit ? "#c94638" : "#9b342b";
-    ctx.strokeStyle = lit ? "#f7dc84" : "#5e1c16";
-    ctx.lineWidth = lit ? 2 : 1.6;
+    // Subtle poured-wax drop shadow
+    ctx.save();
+    ctx.translate(1, 1.5);
+    ctx.fillStyle = "rgba(42, 16, 10, 0.34)";
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, baseR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Slightly organic scalloped round wax rim (deterministic per cell)
+    const phase = (row * 7 + col * 13) * 0.37;
+    const waxGrad = ctx.createRadialGradient(-2, -3, 1.5, 0, 0, baseR * 1.1);
+    if (lit) {
+      waxGrad.addColorStop(0, "#e3604e");
+      waxGrad.addColorStop(0.65, "#b7382c");
+      waxGrad.addColorStop(1, "#6f1d16");
+    } else {
+      waxGrad.addColorStop(0, "#be4336");
+      waxGrad.addColorStop(0.65, "#922b23");
+      waxGrad.addColorStop(1, "#591812");
+    }
+
+    ctx.fillStyle = waxGrad;
+    ctx.strokeStyle = lit ? "#f7dc84" : "#4a1410";
+    ctx.lineWidth = lit ? 1.6 : 1.2;
+    ctx.beginPath();
+    const lobes = 18;
+    for (let i = 0; i <= lobes; i += 1) {
+      const a = (i / lobes) * Math.PI * 2;
+      const wobble = 1 + Math.sin(a * 7 + phase) * 0.055 + Math.cos(a * 5 - phase) * 0.035;
+      const rx = Math.cos(a) * baseR * wobble;
+      const ry = Math.sin(a) * baseR * wobble;
+      if (i === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Inner gold stamp ring
-    ctx.strokeStyle = lit ? "#fff2c2" : "#f0cf7b";
-    ctx.lineWidth = 1.3;
+    // Recessed inner wax impression ring
+    ctx.fillStyle = lit ? "rgba(92, 24, 18, 0.35)" : "rgba(56, 14, 10, 0.38)";
+    ctx.strokeStyle = lit ? "#fff0b8" : "#e8c474";
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    ctx.arc(0, 0, baseR * 0.72, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
-    // Small center pip
-    ctx.fillStyle = lit ? "#ffffff" : "#f7e3a3";
+    // Subtle narrowing ring visualizing level 1 (wide) -> 5 (tight)
+    const innerRingR = baseR * (0.64 - (lv - 1) * 0.06);
+    ctx.strokeStyle = lit
+      ? "rgba(255, 240, 184, 0.52)"
+      : "rgba(240, 207, 123, 0.32)";
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(0, 0, lit ? 2.8 : 2.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(0, 0, innerRingR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Embossed narrowing level numeral (1-5)
+    ctx.font = '700 11px Georgia, "Times New Roman", serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(48, 12, 8, 0.55)";
+    ctx.fillText(String(lv), 0.6, 1.3);
+    ctx.fillStyle = lit ? "#fff7d6" : "#f5dca0";
+    ctx.fillText(String(lv), 0, 0.5);
+
     ctx.restore();
   }
 
@@ -1059,7 +1109,7 @@
         if (cell.type === "blocker") drawBlocker(cx, cy, tile);
         else if (cell.type === "conveyor") drawConveyor(cx, cy, tile, cell.dir);
         else if (cell.type === "emitter") drawEmitter(cx, cy, tile);
-        else if (cell.type === "seal") drawSeal(cx, cy, tile, cell.lit);
+        else if (cell.type === "seal") drawSeal(cx, cy, tile, cell.lit, cell.level, r, c);
         else if (cell.type === "aperture") drawAperture(cx, cy, tile);
       }
     }
