@@ -1012,10 +1012,19 @@
 
     if (G.state === STATES.MENU) {
       overlayEyebrow.textContent = "LUTHIER BOBBIN";
-      overlayTitle.textContent = "Ready to Play";
+      overlayTitle.textContent = "Choose a Folio";
       overlayDesc.textContent =
-        "960 × 540 canvas loop ready. Start playing or switch status states below.";
-      overlayActions.append(makeButton("Start Game", "btn-primary", startGame));
+        "Narrow the glowing beam with wax seals, bend it along conveyors, and fill every aperture.";
+      overlayActions.append(
+        makeButton("Level 1: Tutorial", "btn-primary", () => {
+          G.mapIndex = 0;
+          startGame();
+        }),
+        makeButton("Level 2: Twin Lanes", "btn-secondary", () => {
+          G.mapIndex = 1;
+          startGame();
+        })
+      );
       return;
     }
 
@@ -1035,39 +1044,45 @@
 
     if (G.state === STATES.WIN) {
       const hasNext = G.mapIndex < LEVELS.length - 1;
-      overlayEyebrow.textContent = "WIN";
+      overlayEyebrow.textContent = `WIN · LEVEL ${G.mapIndex + 1}`;
       overlayTitle.textContent = hasNext ? "Tutorial Clear!" : "You Win!";
       overlayDesc.textContent = hasNext
-        ? "You narrowed the beam and filled the aperture. Ready for Folio II?"
-        : "Completed the run. Ready for another round?";
+        ? "You narrowed the beam and filled the aperture. Ready for Twin Lanes?"
+        : "Both apertures filled simultaneously. Nicely done!";
       overlayTime.textContent = formatTime(G.elapsed);
       overlayStats.hidden = false;
-      if (hasNext) {
-        overlayActions.append(
-          makeButton("Next Level", "btn-primary", () => {
-            G.mapIndex += 1;
+      overlayActions.append(
+        makeButton("Restart", "btn-secondary", startGame),
+        makeButton(
+          hasNext ? "Next Level" : "Level 1",
+          "btn-primary",
+          () => {
+            G.mapIndex = hasNext ? G.mapIndex + 1 : 0;
             startGame();
-          }),
-          makeButton("Play Again", "btn-secondary", startGame),
-          makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
-        );
-      } else {
-        overlayActions.append(
-          makeButton("Play Again", "btn-primary", startGame),
-          makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
-        );
-      }
+          }
+        ),
+        makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
+      );
       return;
     }
 
     if (G.state === STATES.LOST) {
-      overlayEyebrow.textContent = "LOST";
+      const hasNext = G.mapIndex < LEVELS.length - 1;
+      overlayEyebrow.textContent = `LOST · LEVEL ${G.mapIndex + 1}`;
       overlayTitle.textContent = "Game Over";
-      overlayDesc.textContent = "Better luck next run. Try again whenever you are ready.";
+      overlayDesc.textContent = "Corruption reached 100%. Restart or try the next level.";
       overlayTime.textContent = formatTime(G.elapsed);
       overlayStats.hidden = false;
       overlayActions.append(
-        makeButton("Try Again", "btn-primary", startGame),
+        makeButton("Restart", "btn-primary", startGame),
+        makeButton(
+          hasNext ? "Next Level" : "Level 1",
+          "btn-secondary",
+          () => {
+            G.mapIndex = hasNext ? G.mapIndex + 1 : 0;
+            startGame();
+          }
+        ),
         makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
       );
     }
