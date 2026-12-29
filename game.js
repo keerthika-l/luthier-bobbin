@@ -7,6 +7,13 @@
   const SEAL_ENERGY_COST = 15;
   const ENERGY_REFILL_PER_SEC = 6;
   const INK_SPEED = 220;
+  const INK_SPAWN_INTERVAL = 4.2;
+  const INK_MAX_BOLTS = 4;
+  const INK_LIFE_SECONDS = 9;
+  const BOLT_CLEAR_RATE = 1.6;
+  const CORRUPTION_MAX = 100;
+  const CORRUPTION_PER_BOLT_SEC = 2.8;
+  const CORRUPTION_CLEAR_BONUS = 10;
   const REVERSALS = 3;
   const SEAL_COUNT = 6;
   const NARROW_STEP = 12;
@@ -176,17 +183,127 @@
     return { dx: 1, dy: 0 };
   }
 
+  function spawnInkBolt() {
+    const edge = Math.floor(Math.random() * 4);
+    const speed = Math.max(14, G.inkSpeed * 0.14); // ~31 px/s at INK_SPEED = 220
+    let x = 0;
+    let y = 0;
+    let targetX = GRID.x + (0.15 + Math.random() * 0.7) * GRID.w;
+    let targetY = GRID.y + (0.15 + Math.random() * 0.7) * GRID.h;
+
+    if (edge === 0) {
+      x = GRID.x + Math.random() * GRID.w;
+      y = PAGE.y + 18;
+    } else if (edge === 1) {
+      x = GRID.x + Math.random() * GRID.w;
+      y = PAGE.y + PAGE.h - 18;
+    } else if (edge === 2) {
+      x = PAGE.x + 18;
+      y = GRID.y + Math.random() * GRID.h;
+    } else {
+      x = PAGE.x + PAGE.w - 18;
+      y = GRID.y + Math.random() * GRID.h;
+    }
+
+    const dx = targetX - x;
+    const dy = targetY - y;
+    const len = Math.max(1, Math.hypot(dx, dy));
+
+    const bolt = {
+      id: G.nextBoltId,
+      x,
+      y,
+      vx: (dx / len) * speed,
+      vy: (dy / len) * speed,
+      r: 36 + Math.random() * 20,
+      age: 0,
+      life: INK_LIFE_SECONDS + (Math.random() * 2 - 1),
+      alpha: 0,
+      beingCleared: false,
+      clearProgress: 0,
+      seed: G.nextBoltId * 37.3,
+    };
+    G.nextBoltId += 1;
+    G.inkBolts.push(bolt);
+  }
+
+  function updateInkBolts(dt) {
+    G.inkSpawnTimer -= dt;
+    if (G.inkSpawnTimer <= 0 && G.inkBolts.length < INK_MAX_BOLTS) {
+      spawnInkBolt();
+      G.inkSpawnTimer = INK_SPAWN_INTERVAL;
+    }
+
+    const alive = [];
+    let activeBolts = 0;
+    for (const b of G.inkBolts) {
+      b.age += dt;
+      if (b.age >= b.life) continue;
+
+      if (b.beingCleared) {
+        b.clearProgress += dt * BOLT_CLEAR_RATE;
+        if (b.clearProgress >= 1) {
+          G.boltsCleared += 1;
+          G.corruption = Math.max(0, G.corruption - CORRUPTION_CLEAR_BONUS);
+          G.lastAction = `Ink cleared (-${CORRUPTION_CLEAR_BONUS}% corr.)`;
+          continue;
+        }
+      } else {
+        b.clearProgress = Math.max(0, b.clearProgress - dt * 0.6);
+      }
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // Smooth fade in (0 -> 1.8s), hold, fade out (last 2.2s)
+      const fadeIn = Math.min(1, b.age / 1.8);
+      const fadeOut = Math.min(1, (b.life - b.age) / 2.2);
+      const clearFade = 1 - b.clearProgress;
+      b.alpha = Math.min(fadeIn, fadeOut) * clearFade;
+
+      if (b.alpha >= 0.35 && !b.beingCleared) {
+        activeBolts += 1;
+      }
+      alive.push(b);
+    }
+    G.inkBolts = alive;
+
+    // Corruption rises while active ink bolts sit on the page
+    if (activeBolts > 0) {
+      G.corruption = Math.min(
+        CORRUPTION_MAX,
+        G.corruption + activeBolts * CORRUPTION_PER_BOLT_SEC * dt
+      );
+    }
+  }
+
+  function isCellInked(row, col) {
+    const cx = GRID.x + col * TILE + TILE / 2;
+    const cy = GRID.y + row * TILE + TILE / 2;
+    for (const b of G.inkBolts) {
+      if (b.alpha < 0.35) continue;
+      if (Math.hypot(cx - b.x, cy - b.y) <= b.r) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function updateBeams() {
     let totalSeals = 0;
     let litSeals = 0;
     const beams = [];
 
-    // Clear previous frame's lit/narrowHit flags
+    // Clear previous frame's lit/narrowHit/inked flags
+    for (const b of G.inkBolts) {
+      b.beingCleared = false;
+    }
     for (let r = 0; r < GRID_ROWS; r += 1) {
       for (let c = 0; c < GRID_COLS; c += 1) {
         const cell = G.grid[r][c];
         cell.lit = false;
         cell.narrowHit = false;
+        cell.inked = isCellInked(r, c);
         if (cell.type === "seal") {
           totalSeals += 1;
         }
@@ -251,10 +368,32 @@
           if (visited.has(visitKey)) break;
           visited.add(visitKey);
 
+          // Inked apertures are blocked and stop the beam; inked seals are disabled
+          if (target.type === "aperture" && target.inked) {
+            const faceX = GRID.x + curCol * TILE + TILE / 2 + dx * (TILE * 0.45);
+            const faceY = GRID.y + curRow * TILE + TILE / 2 + dy * (TILE * 0.45);
+            segments.push({
+              startX: segStartX,
+              startY: segStartY,
+              endX: faceX,
+              endY: faceY,
+              dx,
+              dy,
+              startHalf: curHalf,
+              endHalf: curHalf,
+              collimated,
+              bent: false,
+            });
+            impact = { x: faceX, y: faceY };
+            break;
+          }
+
           curCol = nc;
           curRow = nr;
           steps += 1;
-          target.lit = true;
+          if (!(target.type === "seal" && target.inked)) {
+            target.lit = true;
+          }
 
           const cellX = GRID.x + curCol * TILE + TILE / 2;
           const cellY = GRID.y + curRow * TILE + TILE / 2;
@@ -289,8 +428,8 @@
           segStartY = cellY;
           curHalf = nextHalf;
 
-          // Seal narrows the beam toward straight, parallel rays based on level (1..5)
-          if (target.type === "seal") {
+          // Seal narrows the beam toward straight, parallel rays (disabled when inked)
+          if (target.type === "seal" && !target.inked) {
             const lv = Math.max(1, Math.min(5, target.level || 1));
             const squeeze = lv / 5; // 0.2 .. 1.0
             const targetParallelHalf = TILE * (0.28 - squeeze * 0.14);
@@ -328,6 +467,28 @@
           });
         }
 
+        // Narrow beam segments burn away / clear ink bolts they touch
+        for (const seg of segments) {
+          const isNarrow = seg.collimated >= NARROW_BEAM_THRESHOLD || seg.endHalf <= TILE * 0.36;
+          if (!isNarrow) continue;
+          const sdx = seg.endX - seg.startX;
+          const sdy = seg.endY - seg.startY;
+          const segLenSq = Math.max(1, sdx * sdx + sdy * sdy);
+          for (const bolt of G.inkBolts) {
+            if (bolt.alpha < 0.15) continue;
+            const t = Math.max(
+              0,
+              Math.min(1, ((bolt.x - seg.startX) * sdx + (bolt.y - seg.startY) * sdy) / segLenSq)
+            );
+            const cx = seg.startX + sdx * t;
+            const cy = seg.startY + sdy * t;
+            const dist = Math.hypot(bolt.x - cx, bolt.y - cy);
+            if (dist <= bolt.r + seg.endHalf * 0.75) {
+              bolt.beingCleared = true;
+            }
+          }
+        }
+
         // Light any seals touched by the wide cone envelope
         for (const seg of segments) {
           const segDist = Math.hypot(seg.endX - seg.startX, seg.endY - seg.startY);
@@ -335,7 +496,7 @@
           for (let sr = 0; sr < GRID_ROWS; sr += 1) {
             for (let sc = 0; sc < GRID_COLS; sc += 1) {
               const scell = G.grid[sr][sc];
-              if (scell.type !== "seal" || scell.lit) continue;
+              if (scell.type !== "seal" || scell.lit || scell.inked) continue;
               const sx = GRID.x + sc * TILE + TILE / 2;
               const sy = GRID.y + sr * TILE + TILE / 2;
               const vx = sx - seg.startX;
@@ -390,6 +551,11 @@
     totalSeals: 0,
     filledApertures: 0,
     totalApertures: 0,
+    inkBolts: [],
+    inkSpawnTimer: 1.5,
+    nextBoltId: 1,
+    corruption: 0,
+    boltsCleared: 0,
     lastAction: "Ready",
     history: [],
     mouse: {
@@ -709,6 +875,10 @@
     G.energyWarn = 0;
     G.activations = 0;
     G.grid = parseTextMap(MAPS[G.mapIndex]);
+    G.inkBolts = [];
+    G.inkSpawnTimer = 1.5;
+    G.corruption = 0;
+    G.boltsCleared = 0;
     updateBeams();
     G.lastAction = "Ready";
     G.history = [];
@@ -737,7 +907,13 @@
       if (G.energy < ENERGY) {
         G.energy = Math.min(ENERGY, G.energy + ENERGY_REFILL_PER_SEC * dt);
       }
+      updateInkBolts(dt);
       updateBeams();
+      if (G.corruption >= CORRUPTION_MAX) {
+        G.lastAction = "Corrupted!";
+        setState(STATES.LOST);
+        return;
+      }
       let filledCount = 0;
       let totalAp = 0;
       for (let r = 0; r < GRID_ROWS; r += 1) {
@@ -1054,13 +1230,14 @@
     ctx.fillRect(x + 3, y + 3, s - 6, 4);
   }
 
-  function drawConveyor(x, y, s, dir) {
+  function drawConveyor(x, y, s, dir, slowed) {
     const cx = x + s / 2;
     const cy = y + s / 2;
-    const shift = ((G.ambientTime * 22) % 10) - 5;
+    const speedMult = slowed ? 0.28 : 1;
+    const shift = ((G.ambientTime * 22 * speedMult) % 10) - 5;
 
     ctx.save();
-    ctx.fillStyle = "rgba(92, 68, 42, 0.16)";
+    ctx.fillStyle = slowed ? "rgba(28, 22, 18, 0.32)" : "rgba(92, 68, 42, 0.16)";
     ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
 
     ctx.translate(cx, cy);
@@ -1068,7 +1245,7 @@
     else if (dir === "v") ctx.rotate(Math.PI / 2);
     else if (dir === "^") ctx.rotate(-Math.PI / 2);
 
-    ctx.strokeStyle = "rgba(84, 58, 28, 0.65)";
+    ctx.strokeStyle = slowed ? "rgba(42, 34, 28, 0.52)" : "rgba(84, 58, 28, 0.65)";
     ctx.lineWidth = 2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -1434,10 +1611,24 @@
         const cx = x + c * tile;
         const cy = y + r * tile;
         if (cell.type === "blocker") drawBlocker(cx, cy, tile);
-        else if (cell.type === "conveyor") drawConveyor(cx, cy, tile, cell.dir);
+        else if (cell.type === "conveyor") drawConveyor(cx, cy, tile, cell.dir, cell.inked);
         else if (cell.type === "emitter") drawEmitter(cx, cy, tile);
         else if (cell.type === "seal") drawSeal(cx, cy, tile, cell.lit, cell.level, r, c);
         else if (cell.type === "aperture") drawAperture(cx, cy, tile, cell);
+        if (cell.inked && (cell.type === "seal" || cell.type === "aperture")) {
+          ctx.save();
+          ctx.fillStyle = "rgba(22, 16, 12, 0.42)";
+          ctx.fillRect(cx + 2, cy + 2, tile - 4, tile - 4);
+          ctx.strokeStyle = "rgba(18, 12, 8, 0.65)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(cx + 6, cy + 6);
+          ctx.lineTo(cx + tile - 6, cy + tile - 6);
+          ctx.moveTo(cx + tile - 6, cy + 6);
+          ctx.lineTo(cx + 6, cy + tile - 6);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
@@ -1657,6 +1848,123 @@
     ctx.restore();
   }
 
+  function drawInkBolts() {
+    if (!G.inkBolts || G.inkBolts.length === 0) return;
+
+    ctx.save();
+    // Clip ink bolts cleanly inside the parchment page
+    ctx.beginPath();
+    ctx.roundRect(PAGE.x + 2, PAGE.y + 2, PAGE.w - 4, PAGE.h - 4, PAGE.radius);
+    ctx.clip();
+
+    for (const b of G.inkBolts) {
+      if (b.alpha <= 0.01) continue;
+      ctx.save();
+      ctx.globalAlpha = b.alpha * 0.72;
+      ctx.translate(b.x, b.y);
+
+      const inkGrad = ctx.createRadialGradient(-4, -4, b.r * 0.12, 0, 0, b.r * 1.15);
+      inkGrad.addColorStop(0, "#120d0a");
+      inkGrad.addColorStop(0.68, "#201712");
+      inkGrad.addColorStop(1, "rgba(32, 23, 18, 0.25)");
+      ctx.fillStyle = inkGrad;
+
+      // Organic creeping ink blot shape
+      ctx.beginPath();
+      const lobes = 20;
+      for (let i = 0; i <= lobes; i += 1) {
+        const a = (i / lobes) * Math.PI * 2;
+        const wobble =
+          1 +
+          Math.sin(a * 5 + b.seed + b.age * 0.8) * 0.14 +
+          Math.cos(a * 3 - b.seed * 0.7) * 0.11;
+        const rx = Math.cos(a) * b.r * wobble;
+        const ry = Math.sin(a) * b.r * wobble;
+        if (i === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Small satellite ink droplets trailing behind
+      ctx.fillStyle = "#19120e";
+      for (let d = 0; d < 4; d += 1) {
+        const da = b.seed + d * 1.57;
+        const dist = b.r * (0.98 + (d % 2) * 0.24);
+        ctx.beginPath();
+        ctx.arc(Math.cos(da) * dist, Math.sin(da) * dist, 3.2 + (d % 3) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Golden burn ring when a narrow beam is actively clearing this ink bolt
+      if (b.beingCleared) {
+        ctx.strokeStyle = "rgba(255, 224, 120, 0.9)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r * (1.05 - b.clearProgress * 0.35), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawCorruptionBar() {
+    const x = GRID.x + GRID.w + 26;
+    const y = GRID.y + 26;
+    const w = 24;
+    const h = GRID.h - 68;
+    const ratio = Math.max(0, Math.min(1, G.corruption / CORRUPTION_MAX));
+
+    ctx.save();
+
+    // Label above vertical gauge
+    ctx.fillStyle = "rgba(74, 48, 22, 0.85)";
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = "center";
+    ctx.fillText("CORR", x + w / 2, y - 10);
+
+    // Outer frame
+    ctx.fillStyle = "rgba(32, 22, 16, 0.85)";
+    ctx.strokeStyle =
+      ratio >= 0.75 ? "#e05a52" : "rgba(218, 174, 78, 0.55)";
+    ctx.lineWidth = ratio >= 0.75 ? 1.8 : 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner fill rising from the bottom
+    if (ratio > 0) {
+      const innerPad = 3;
+      const maxFillH = h - innerPad * 2;
+      const fillH = Math.max(3, maxFillH * ratio);
+      const fy = y + h - innerPad - fillH;
+
+      const corrGrad = ctx.createLinearGradient(x, fy, x, y + h);
+      if (ratio >= 0.75) {
+        corrGrad.addColorStop(0, "#f26d6d");
+        corrGrad.addColorStop(1, "#5c1921");
+      } else {
+        corrGrad.addColorStop(0, "#a8446e");
+        corrGrad.addColorStop(1, "#2a1420");
+      }
+      ctx.fillStyle = corrGrad;
+      ctx.beginPath();
+      ctx.roundRect(x + innerPad, fy, w - innerPad * 2, fillH, 3);
+      ctx.fill();
+    }
+
+    // Percentage readout below gauge
+    ctx.fillStyle = ratio >= 0.75 ? "#9b2323" : "rgba(68, 46, 22, 0.9)";
+    ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`${Math.round(G.corruption)}%`, x + w / 2, y + h + 16);
+
+    ctx.restore();
+  }
+
   function render() {
     const bg = ctx.createRadialGradient(
       WIDTH / 2,
@@ -1676,6 +1984,8 @@
     drawVineDrawings();
     drawFancyInitial();
     drawGridMap();
+    drawInkBolts();
+    drawCorruptionBar();
     drawSealDock();
     drawHud();
     drawMouseReticle();
@@ -1755,6 +2065,10 @@
       const row = Math.floor((pos.y - GRID.y) / TILE);
       const cell = G.grid[row][col];
       if (cell.type === "seal") {
+        if (cell.inked) {
+          G.lastAction = "Seal disabled by ink!";
+          return;
+        }
         if (!spendEnergy(SEAL_ENERGY_COST)) return;
         pushUndo();
         cell.level = (cell.level % 5) + 1;
