@@ -49,6 +49,11 @@
     {
       name: "Tutorial",
       noInk: true,
+      maxEnergy: ENERGY,
+      inkSpeed: INK_SPEED,
+      narrowThreshold: NARROW_BEAM_THRESHOLD,
+      crossLaneFlip: false,
+      simultaneousWin: false,
       tip: "Click a wax seal (or press Space) to narrow the beam — fill the aperture for 2s to win!",
       rows: [
         "########################",
@@ -67,22 +72,27 @@
       ],
     },
     {
-      name: "Folio II",
+      name: "Twin Lanes",
       noInk: false,
-      tip: "Ink bolts creep in from the edges — burn them away with a narrow beam!",
+      maxEnergy: 65,
+      inkSpeed: 340,
+      narrowThreshold: 0.72,
+      crossLaneFlip: true,
+      simultaneousWin: true,
+      tip: "Flipping a lane flips the other lane too! Less energy, faster ink, tighter aim — fill BOTH apertures together!",
       rows: [
         "########################",
-        "#E>>>>v..S.....E>>>>v..#",
-        "#.....v..####.......v..#",
-        "#.....>>>A..#..S<<<<<..#",
-        "#..S.....#..#......S...#",
-        "#..###...#..####..A..###",
-        "#..#S#...v........^..#.#",
-        "#E>>>>>A>>>>v..S..^..#.#",
-        "#..###......v..S..^..###",
-        "#.........####.v..^..S.#",
-        "#..E>>>>>>A..#.>>>^....#",
-        "#..S......####.........#",
+        "#......................#",
+        "#......................#",
+        "#..E>>>S>>>>S>>>A>>#...#",
+        "#......................#",
+        "#......................#",
+        "###..####..####..####..#",
+        "#......................#",
+        "#......................#",
+        "#..E>>>S>>>>S>>>A>>#...#",
+        "#......................#",
+        "#......................#",
         "########################",
       ],
     },
@@ -136,6 +146,18 @@
   const overlayActions = document.getElementById("overlay-actions");
   const statusPills = Array.from(document.querySelectorAll(".status-pill"));
   const undoBtn = document.getElementById("undo-btn");
+
+  function getCurrentLevel() {
+    return LEVELS[G.mapIndex] || LEVELS[0];
+  }
+
+  function getLevelMaxEnergy() {
+    return getCurrentLevel().maxEnergy || ENERGY;
+  }
+
+  function getLevelNarrowThreshold() {
+    return getCurrentLevel().narrowThreshold || NARROW_BEAM_THRESHOLD;
+  }
 
   function parseTextMap(rows) {
     const grid = [];
@@ -451,7 +473,8 @@
             collimated = Math.max(collimated, squeeze);
           } else if (target.type === "aperture") {
             // Check whether the incoming beam is narrow enough to fill this aperture
-            if (collimated >= NARROW_BEAM_THRESHOLD || curHalf <= TILE * 0.36) {
+            const narrowReq = getLevelNarrowThreshold();
+            if (collimated >= narrowReq || (narrowReq <= 0.45 && curHalf <= TILE * 0.36)) {
               target.narrowHit = true;
             }
             const apSqueeze = 1 - apertureRatio * 0.65;
@@ -481,8 +504,11 @@
         }
 
         // Narrow beam segments burn away / clear ink bolts they touch
+        const narrowReq = getLevelNarrowThreshold();
         for (const seg of segments) {
-          const isNarrow = seg.collimated >= NARROW_BEAM_THRESHOLD || seg.endHalf <= TILE * 0.36;
+          const isNarrow =
+            seg.collimated >= narrowReq ||
+            (narrowReq <= 0.45 && seg.endHalf <= TILE * 0.36);
           if (!isNarrow) continue;
           const sdx = seg.endX - seg.startX;
           const sdy = seg.endY - seg.startY;
@@ -676,14 +702,27 @@
       [-1, 0],
       [1, 0],
     ];
-    for (const [dr, dc] of dirs) {
-      const nr = row + dr;
-      const nc = col + dc;
-      if (nr < 0 || nr >= GRID_ROWS || nc < 0 || nc >= GRID_COLS) continue;
-      const neighbor = G.grid[nr][nc];
-      if (neighbor.type === "conveyor" && neighbor.dir) {
-        neighbor.dir = flipConveyorDir(neighbor.dir);
-        flipped += 1;
+    const targetRows = [row];
+    if (getCurrentLevel().crossLaneFlip) {
+      // Mirror lane flip between upper lane (row 3) and lower lane (row 9)
+      if (row === 3) targetRows.push(9);
+      else if (row === 9) targetRows.push(3);
+    }
+
+    const seen = new Set();
+    for (const tr of targetRows) {
+      for (const [dr, dc] of dirs) {
+        const nr = tr + dr;
+        const nc = col + dc;
+        if (nr < 0 || nr >= GRID_ROWS || nc < 0 || nc >= GRID_COLS) continue;
+        const key = `${nr},${nc}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const neighbor = G.grid[nr][nc];
+        if (neighbor.type === "conveyor" && neighbor.dir) {
+          neighbor.dir = flipConveyorDir(neighbor.dir);
+          flipped += 1;
+        }
       }
     }
     return flipped;
@@ -892,16 +931,17 @@
   }
 
   function resetRun() {
+    const level = getCurrentLevel();
     G.elapsed = 0;
-    G.energy = ENERGY;
-    G.inkSpeed = INK_SPEED;
+    G.energy = level.maxEnergy || ENERGY;
+    G.inkSpeed = level.inkSpeed || INK_SPEED;
     G.reversals = REVERSALS;
     G.selectedSeal = 1;
     G.aperture = NARROW_MAX;
     G.activePulse = 0;
     G.energyWarn = 0;
     G.activations = 0;
-    G.grid = parseTextMap(LEVELS[G.mapIndex].rows);
+    G.grid = parseTextMap(level.rows);
     G.inkBolts = [];
     G.inkSpawnTimer = 1.5;
     G.corruption = 0;
@@ -933,8 +973,9 @@
       if (G.energyWarn > 0) {
         G.energyWarn = Math.max(0, G.energyWarn - dt * 2.5);
       }
-      if (G.energy < ENERGY) {
-        G.energy = Math.min(ENERGY, G.energy + ENERGY_REFILL_PER_SEC * dt);
+      const maxEnergy = getLevelMaxEnergy();
+      if (G.energy < maxEnergy) {
+        G.energy = Math.min(maxEnergy, G.energy + ENERGY_REFILL_PER_SEC * dt);
       }
       updateInkBolts(dt);
       updateBeams();
@@ -943,6 +984,7 @@
         setState(STATES.LOST);
         return;
       }
+      const simultaneous = Boolean(getCurrentLevel().simultaneousWin);
       let filledCount = 0;
       let totalAp = 0;
       for (let r = 0; r < GRID_ROWS; r += 1) {
@@ -950,7 +992,7 @@
           const cell = G.grid[r][c];
           if (cell.type !== "aperture") continue;
           totalAp += 1;
-          if (cell.filled) {
+          if (!simultaneous && cell.filled) {
             filledCount += 1;
             continue;
           }
@@ -959,17 +1001,24 @@
             if (cell.fill >= 1) {
               cell.filled = true;
               filledCount += 1;
-              G.lastAction = `Aperture filled (${filledCount}/${totalAp})`;
+              if (!simultaneous) {
+                G.lastAction = `Aperture filled (${filledCount}/${totalAp})`;
+              }
             }
           } else if (cell.fill > 0) {
             cell.fill = Math.max(0, cell.fill - dt * 0.35);
+            if (simultaneous && cell.fill < 1) {
+              cell.filled = false;
+            }
           }
         }
       }
       G.filledApertures = filledCount;
       G.totalApertures = totalAp;
       if (totalAp > 0 && filledCount === totalAp) {
-        G.lastAction = "Aperture filled — Victory!";
+        G.lastAction = simultaneous
+          ? "Both apertures filled — Victory!"
+          : "Aperture filled — Victory!";
         setState(STATES.WIN);
       }
     }
@@ -1809,7 +1858,8 @@
     ctx.stroke();
 
     // Energy bar label
-    const energyRatio = Math.max(0, Math.min(1, G.energy / ENERGY));
+    const maxEnergy = getLevelMaxEnergy();
+    const energyRatio = Math.max(0, Math.min(1, G.energy / maxEnergy));
     ctx.fillStyle = "#f3e3bd";
     ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "left";
@@ -1851,7 +1901,7 @@
     ctx.fillStyle = energyRatio > 0.55 ? "#2e1f09" : "#fdf3d9";
     ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "center";
-    ctx.fillText(`${Math.round(G.energy)}/${ENERGY}`, trackX + trackW / 2, 70.5);
+    ctx.fillText(`${Math.round(G.energy)}/${maxEnergy}`, trackX + trackW / 2, 70.5);
 
     // Right side stats inside center pill
     ctx.fillStyle = "#f3e3bd";
