@@ -196,11 +196,15 @@
         const cell = G.grid[r][c];
         if (cell.type !== "emitter") continue;
 
-        const { dx, dy } = getEmitterVector(r, c);
+        const startDir = getEmitterVector(r, c);
+        let dx = startDir.dx;
+        let dy = startDir.dy;
         const startX = GRID.x + c * TILE + TILE / 2;
         const startY = GRID.y + r * TILE + TILE / 2;
 
         const segments = [];
+        const visited = new Set();
+        let impact = null;
         let curCol = c;
         let curRow = r;
         let segStartX = startX;
@@ -210,13 +214,36 @@
         let collimated = 0; // 0 = wide cone, 1 = straight parallel rays
         let steps = 0;
 
-        while (steps < GRID_COLS + GRID_ROWS) {
+        while (steps < GRID_COLS * GRID_ROWS) {
           const nc = curCol + dx;
           const nr = curRow + dy;
           if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) break;
 
           const target = G.grid[nr][nc];
-          if (target.type === "blocker") break;
+          if (target.type === "blocker") {
+            // Stop cleanly at the blocker face and record impact point
+            const faceX = GRID.x + curCol * TILE + TILE / 2 + dx * (TILE * 0.48);
+            const faceY = GRID.y + curRow * TILE + TILE / 2 + dy * (TILE * 0.48);
+            const faceHalf = Math.min(TILE * 1.45, curHalf + TILE * 0.48 * spreadSlope);
+            segments.push({
+              startX: segStartX,
+              startY: segStartY,
+              endX: faceX,
+              endY: faceY,
+              dx,
+              dy,
+              startHalf: curHalf,
+              endHalf: faceHalf,
+              collimated,
+              bent: false,
+            });
+            impact = { x: faceX, y: faceY };
+            break;
+          }
+
+          const visitKey = `${nr},${nc},${dx},${dy}`;
+          if (visited.has(visitKey)) break;
+          visited.add(visitKey);
 
           curCol = nc;
           curRow = nr;
@@ -227,16 +254,29 @@
           const cellY = GRID.y + curRow * TILE + TILE / 2;
           const nextHalf = Math.min(TILE * 1.45, curHalf + TILE * spreadSlope);
 
+          const prevDx = dx;
+          const prevDy = dy;
+          let bent = false;
+          if (target.type === "conveyor" && target.dir) {
+            const nextVec = dirToVector(target.dir);
+            if (nextVec.dx !== dx || nextVec.dy !== dy) {
+              bent = true;
+            }
+            dx = nextVec.dx;
+            dy = nextVec.dy;
+          }
+
           segments.push({
             startX: segStartX,
             startY: segStartY,
             endX: cellX,
             endY: cellY,
-            dx,
-            dy,
+            dx: prevDx,
+            dy: prevDy,
             startHalf: curHalf,
             endHalf: nextHalf,
             collimated,
+            bent,
           });
 
           segStartX = cellX;
@@ -247,8 +287,7 @@
           if (target.type === "seal") {
             const lv = Math.max(1, Math.min(5, target.level || 1));
             const squeeze = lv / 5; // 0.2 .. 1.0
-            // Pull half-width toward a tight parallel ribbon and flatten spread slope
-            const targetParallelHalf = TILE * (0.28 - squeeze * 0.14); // 0.252 -> 0.14
+            const targetParallelHalf = TILE * (0.28 - squeeze * 0.14);
             curHalf = curHalf * (1 - squeeze * 0.72) + targetParallelHalf * (squeeze * 0.72);
             spreadSlope *= Math.max(0, 1 - squeeze * 0.96);
             collimated = Math.max(collimated, squeeze);
@@ -260,8 +299,8 @@
           }
         }
 
-        // Extend final segment slightly to the edge of the last open tile
-        if (steps > 0) {
+        // Extend final segment slightly if it did not terminate on a blocker
+        if (steps > 0 && !impact) {
           const capX = segStartX + dx * (TILE * 0.45);
           const capY = segStartY + dy * (TILE * 0.45);
           const capHalf = Math.min(TILE * 1.45, curHalf + TILE * 0.45 * spreadSlope);
@@ -275,6 +314,7 @@
             startHalf: curHalf,
             endHalf: capHalf,
             collimated,
+            bent: false,
           });
         }
 
@@ -303,7 +343,7 @@
           }
         }
 
-        beams.push({ startX, startY, dx, dy, segments });
+        beams.push({ startX, startY, dx, dy, segments, impact });
       }
     }
 
@@ -1089,6 +1129,42 @@
             ctx.stroke();
           }
         }
+
+        // Soft corner glow where a conveyor bends the beam
+        if (seg.bent) {
+          const bendGlow = ctx.createRadialGradient(
+            seg.endX,
+            seg.endY,
+            1,
+            seg.endX,
+            seg.endY,
+            TILE * 0.55
+          );
+          bendGlow.addColorStop(0, "rgba(255, 240, 180, 0.5)");
+          bendGlow.addColorStop(1, "rgba(255, 198, 70, 0)");
+          ctx.fillStyle = bendGlow;
+          ctx.beginPath();
+          ctx.arc(seg.endX, seg.endY, TILE * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Soft impact glow where the beam stops against a blocker wall
+      if (b.impact) {
+        const imp = ctx.createRadialGradient(
+          b.impact.x,
+          b.impact.y,
+          1,
+          b.impact.x,
+          b.impact.y,
+          TILE * 0.65
+        );
+        imp.addColorStop(0, "rgba(255, 232, 148, 0.68)");
+        imp.addColorStop(1, "rgba(255, 186, 52, 0)");
+        ctx.fillStyle = imp;
+        ctx.beginPath();
+        ctx.arc(b.impact.x, b.impact.y, TILE * 0.65, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // Soft glow flare at the emitter origin
