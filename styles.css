@@ -252,6 +252,41 @@ body {
   background: rgba(242, 109, 109, 0.12);
 }
 
+.undo-btn {
+  appearance: none;
+  margin-left: 6px;
+  border: 1px solid rgba(229, 184, 105, 0.45);
+  background: rgba(229, 184, 105, 0.14);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+}
+
+.undo-btn:hover:not(:disabled) {
+  background: rgba(229, 184, 105, 0.24);
+  border-color: var(--accent);
+  color: #f8dfa4;
+}
+
+.undo-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.undo-btn:disabled {
+  opacity: 0.42;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 .controls-hint {
   margin: 0;
   font-size: 0.78rem;

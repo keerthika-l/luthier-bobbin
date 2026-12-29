@@ -118,6 +118,7 @@
   const overlayTime = document.getElementById("overlay-time");
   const overlayActions = document.getElementById("overlay-actions");
   const statusPills = Array.from(document.querySelectorAll(".status-pill"));
+  const undoBtn = document.getElementById("undo-btn");
 
   function parseTextMap(rows) {
     const grid = [];
@@ -416,6 +417,13 @@
     };
   }
 
+  function updateUndoButton() {
+    if (!undoBtn) return;
+    const count = G.history.length;
+    undoBtn.disabled = count === 0 || G.state !== STATES.PLAYING;
+    undoBtn.textContent = count > 0 ? `Undo (${count})` : "Undo";
+  }
+
   function pushUndo() {
     const sealLevels = [];
     const conveyors = [];
@@ -441,6 +449,7 @@
     if (G.history.length > MAX_UNDO) {
       G.history.shift();
     }
+    updateUndoButton();
   }
 
   function selectSeal(sealNumber) {
@@ -566,6 +575,7 @@
       }
     }
     updateBeams();
+    updateUndoButton();
     G.lastAction = `Undid (${G.history.length} left)`;
   }
 
@@ -606,7 +616,15 @@
   }
 
   function updateStatusPills() {
-    for (const pill of statusPills) {
+    if (undoBtn) {
+    undoBtn.addEventListener("click", () => {
+      if (G.state === STATES.PLAYING) {
+        undo();
+      }
+    });
+  }
+
+  for (const pill of statusPills) {
       const isActive = pill.dataset.state === G.state;
       pill.setAttribute("aria-pressed", String(isActive));
     }
@@ -676,6 +694,7 @@
     if (!Object.values(STATES).includes(nextState)) return;
     G.state = nextState;
     updateStatusPills();
+    updateUndoButton();
     renderOverlay();
   }
 
@@ -693,6 +712,7 @@
     updateBeams();
     G.lastAction = "Ready";
     G.history = [];
+    updateUndoButton();
   }
 
   function startGame() {
@@ -1681,6 +1701,14 @@
     render();
 
     G.rafId = window.requestAnimationFrame(loop);
+  }
+
+  if (undoBtn) {
+    undoBtn.addEventListener("click", () => {
+      if (G.state === STATES.PLAYING) {
+        undo();
+      }
+    });
   }
 
   for (const pill of statusPills) {
