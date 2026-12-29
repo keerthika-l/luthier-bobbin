@@ -187,10 +187,10 @@
       }
     }
 
-    const coneSpreadRatio = G.aperture / NARROW_MAX;
-    const maxSpreadHalfWidth = TILE * (0.28 + coneSpreadRatio * 1.15);
+    const apertureRatio = G.aperture / NARROW_MAX;
+    const baseSpreadSlope = 0.085 + apertureRatio * 0.1;
 
-    // Emit a wide glowing cone from each emitter
+    // Emit a wide glowing cone from each emitter; seals squeeze it toward straight parallel rays
     for (let r = 0; r < GRID_ROWS; r += 1) {
       for (let c = 0; c < GRID_COLS; c += 1) {
         const cell = G.grid[r][c];
@@ -200,72 +200,110 @@
         const startX = GRID.x + c * TILE + TILE / 2;
         const startY = GRID.y + r * TILE + TILE / 2;
 
-        let endCol = c;
-        let endRow = r;
+        const segments = [];
+        let curCol = c;
+        let curRow = r;
+        let segStartX = startX;
+        let segStartY = startY;
+        let curHalf = TILE * 0.22;
+        let spreadSlope = baseSpreadSlope;
+        let collimated = 0; // 0 = wide cone, 1 = straight parallel rays
         let steps = 0;
-        let narrowFactor = 1;
 
-        while (true) {
-          const nc = endCol + dx;
-          const nr = endRow + dy;
+        while (steps < GRID_COLS + GRID_ROWS) {
+          const nc = curCol + dx;
+          const nr = curRow + dy;
           if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) break;
 
           const target = G.grid[nr][nc];
           if (target.type === "blocker") break;
 
-          endCol = nc;
-          endRow = nr;
+          curCol = nc;
+          curRow = nr;
           steps += 1;
           target.lit = true;
 
-          if (target.type === "aperture") {
-            // Aperture subtly focuses/narrows the beam cone according to G.aperture
-            narrowFactor = Math.min(narrowFactor, 0.45 + coneSpreadRatio * 0.55);
-          }
+          const cellX = GRID.x + curCol * TILE + TILE / 2;
+          const cellY = GRID.y + curRow * TILE + TILE / 2;
+          const nextHalf = Math.min(TILE * 1.45, curHalf + TILE * spreadSlope);
 
-          if (steps >= GRID_COLS + GRID_ROWS) break;
+          segments.push({
+            startX: segStartX,
+            startY: segStartY,
+            endX: cellX,
+            endY: cellY,
+            dx,
+            dy,
+            startHalf: curHalf,
+            endHalf: nextHalf,
+            collimated,
+          });
+
+          segStartX = cellX;
+          segStartY = cellY;
+          curHalf = nextHalf;
+
+          // Seal narrows the beam toward straight, parallel rays based on level (1..5)
+          if (target.type === "seal") {
+            const lv = Math.max(1, Math.min(5, target.level || 1));
+            const squeeze = lv / 5; // 0.2 .. 1.0
+            // Pull half-width toward a tight parallel ribbon and flatten spread slope
+            const targetParallelHalf = TILE * (0.28 - squeeze * 0.14); // 0.252 -> 0.14
+            curHalf = curHalf * (1 - squeeze * 0.72) + targetParallelHalf * (squeeze * 0.72);
+            spreadSlope *= Math.max(0, 1 - squeeze * 0.96);
+            collimated = Math.max(collimated, squeeze);
+          } else if (target.type === "aperture") {
+            const apSqueeze = 1 - apertureRatio * 0.65;
+            spreadSlope *= Math.max(0.08, 1 - apSqueeze * 0.7);
+            curHalf = Math.max(TILE * 0.18, curHalf * (0.65 + apertureRatio * 0.35));
+            collimated = Math.max(collimated, apSqueeze * 0.6);
+          }
         }
 
-        const endX = GRID.x + endCol * TILE + TILE / 2 + dx * (TILE * 0.45);
-        const endY = GRID.y + endRow * TILE + TILE / 2 + dy * (TILE * 0.45);
-        const distance = Math.hypot(endX - startX, endY - startY);
-        const endHalfWidth = Math.max(
-          TILE * 0.25,
-          Math.min(maxSpreadHalfWidth, distance * 0.14) * narrowFactor
-        );
+        // Extend final segment slightly to the edge of the last open tile
+        if (steps > 0) {
+          const capX = segStartX + dx * (TILE * 0.45);
+          const capY = segStartY + dy * (TILE * 0.45);
+          const capHalf = Math.min(TILE * 1.45, curHalf + TILE * 0.45 * spreadSlope);
+          segments.push({
+            startX: segStartX,
+            startY: segStartY,
+            endX: capX,
+            endY: capY,
+            dx,
+            dy,
+            startHalf: curHalf,
+            endHalf: capHalf,
+            collimated,
+          });
+        }
 
-        beams.push({
-          startX,
-          startY,
-          endX,
-          endY,
-          dx,
-          dy,
-          distance,
-          startHalfWidth: TILE * 0.2,
-          endHalfWidth,
-        });
-
-        // Also light any seals caught within the wide cone envelope
-        for (let sr = 0; sr < GRID_ROWS; sr += 1) {
-          for (let sc = 0; sc < GRID_COLS; sc += 1) {
-            const scell = G.grid[sr][sc];
-            if (scell.type !== "seal" || scell.lit) continue;
-            const sx = GRID.x + sc * TILE + TILE / 2;
-            const sy = GRID.y + sr * TILE + TILE / 2;
-            const vx = sx - startX;
-            const vy = sy - startY;
-            const proj = vx * dx + vy * dy;
-            if (proj > 0 && proj <= distance + TILE * 0.25) {
-              const perp = Math.abs(vx * -dy + vy * dx);
-              const t = Math.min(1, proj / Math.max(1, distance));
-              const halfAtT = TILE * 0.2 + (endHalfWidth - TILE * 0.2) * t;
-              if (perp <= halfAtT + TILE * 0.28) {
-                scell.lit = true;
+        // Light any seals touched by the wide cone envelope
+        for (const seg of segments) {
+          const segDist = Math.hypot(seg.endX - seg.startX, seg.endY - seg.startY);
+          if (segDist < 1) continue;
+          for (let sr = 0; sr < GRID_ROWS; sr += 1) {
+            for (let sc = 0; sc < GRID_COLS; sc += 1) {
+              const scell = G.grid[sr][sc];
+              if (scell.type !== "seal" || scell.lit) continue;
+              const sx = GRID.x + sc * TILE + TILE / 2;
+              const sy = GRID.y + sr * TILE + TILE / 2;
+              const vx = sx - seg.startX;
+              const vy = sy - seg.startY;
+              const proj = vx * seg.dx + vy * seg.dy;
+              if (proj >= 0 && proj <= segDist) {
+                const perp = Math.abs(vx * -seg.dy + vy * seg.dx);
+                const t = proj / segDist;
+                const halfAtT = seg.startHalf + (seg.endHalf - seg.startHalf) * t;
+                if (perp <= halfAtT + TILE * 0.22) {
+                  scell.lit = true;
+                }
               }
             }
           }
         }
+
+        beams.push({ startX, startY, dx, dy, segments });
       }
     }
 
@@ -327,12 +365,21 @@
   }
 
   function pushUndo() {
+    const sealLevels = [];
+    for (let r = 0; r < GRID_ROWS; r += 1) {
+      for (let c = 0; c < GRID_COLS; c += 1) {
+        if (G.grid[r][c].type === "seal") {
+          sealLevels.push({ r, c, level: G.grid[r][c].level });
+        }
+      }
+    }
     G.history.push({
       selectedSeal: G.selectedSeal,
       aperture: G.aperture,
       energy: G.energy,
       reversals: G.reversals,
       activations: G.activations,
+      sealLevels,
     });
     if (G.history.length > MAX_UNDO) {
       G.history.shift();
@@ -376,6 +423,14 @@
     G.energy = prev.energy;
     G.reversals = prev.reversals;
     G.activations = prev.activations;
+    if (prev.sealLevels) {
+      for (const s of prev.sealLevels) {
+        if (G.grid[s.r] && G.grid[s.r][s.c] && G.grid[s.r][s.c].type === "seal") {
+          G.grid[s.r][s.c].level = s.level;
+        }
+      }
+      updateBeams();
+    }
     G.lastAction = `Undid (${G.history.length} left)`;
   }
 
@@ -969,58 +1024,72 @@
     ctx.clip();
 
     for (const b of G.beams) {
-      if (b.distance <= 2) continue;
-
-      // Perpendicular unit vector for cone half-width
-      const px = -b.dy;
-      const py = b.dx;
-
-      const s1x = b.startX + px * b.startHalfWidth;
-      const s1y = b.startY + py * b.startHalfWidth;
-      const s2x = b.startX - px * b.startHalfWidth;
-      const s2y = b.startY - py * b.startHalfWidth;
-
-      const e1x = b.endX + px * b.endHalfWidth;
-      const e1y = b.endY + py * b.endHalfWidth;
-      const e2x = b.endX - px * b.endHalfWidth;
-      const e2y = b.endY - py * b.endHalfWidth;
-
-      // Outer glowing cone fill
-      const coneGrad = ctx.createLinearGradient(b.startX, b.startY, b.endX, b.endY);
-      coneGrad.addColorStop(0, `rgba(255, 218, 108, ${Math.min(0.68, 0.5 * shimmer)})`);
-      coneGrad.addColorStop(0.45, `rgba(245, 192, 74, ${Math.min(0.44, 0.3 * shimmer)})`);
-      coneGrad.addColorStop(1, `rgba(235, 174, 58, ${Math.min(0.28, 0.14 * shimmer)})`);
+      if (!b.segments || b.segments.length === 0) continue;
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       ctx.shadowColor = "rgba(255, 200, 74, 0.7)";
-      ctx.shadowBlur = 18;
+      ctx.shadowBlur = 16;
 
-      ctx.fillStyle = coneGrad;
-      ctx.beginPath();
-      ctx.moveTo(s1x, s1y);
-      ctx.lineTo(e1x, e1y);
-      ctx.lineTo(e2x, e2y);
-      ctx.lineTo(s2x, s2y);
-      ctx.closePath();
-      ctx.fill();
+      for (const seg of b.segments) {
+        const px = -seg.dy;
+        const py = seg.dx;
 
-      // Bright inner core cone
-      const coreGrad = ctx.createLinearGradient(b.startX, b.startY, b.endX, b.endY);
-      coreGrad.addColorStop(0, `rgba(255, 248, 210, ${Math.min(0.85, 0.68 * shimmer)})`);
-      coreGrad.addColorStop(0.6, `rgba(255, 224, 130, ${Math.min(0.45, 0.28 * shimmer)})`);
-      coreGrad.addColorStop(1, "rgba(255, 210, 100, 0.06)");
+        const s1x = seg.startX + px * seg.startHalf;
+        const s1y = seg.startY + py * seg.startHalf;
+        const s2x = seg.startX - px * seg.startHalf;
+        const s2y = seg.startY - py * seg.startHalf;
 
-      const cStart = b.startHalfWidth * 0.42;
-      const cEnd = b.endHalfWidth * 0.38;
-      ctx.fillStyle = coreGrad;
-      ctx.beginPath();
-      ctx.moveTo(b.startX + px * cStart, b.startY + py * cStart);
-      ctx.lineTo(b.endX + px * cEnd, b.endY + py * cEnd);
-      ctx.lineTo(b.endX - px * cEnd, b.endY - py * cEnd);
-      ctx.lineTo(b.startX - px * cStart, b.startY - py * cStart);
-      ctx.closePath();
-      ctx.fill();
+        const e1x = seg.endX + px * seg.endHalf;
+        const e1y = seg.endY + py * seg.endHalf;
+        const e2x = seg.endX - px * seg.endHalf;
+        const e2y = seg.endY - py * seg.endHalf;
+
+        // Outer glowing cone/ribbon segment
+        const alphaBoost = seg.collimated * 0.14;
+        const coneGrad = ctx.createLinearGradient(seg.startX, seg.startY, seg.endX, seg.endY);
+        coneGrad.addColorStop(
+          0,
+          `rgba(255, 218, 108, ${Math.min(0.75, (0.42 + alphaBoost) * shimmer)})`
+        );
+        coneGrad.addColorStop(
+          1,
+          `rgba(245, 192, 74, ${Math.min(0.65, (0.32 + alphaBoost) * shimmer)})`
+        );
+
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(s1x, s1y);
+        ctx.lineTo(e1x, e1y);
+        ctx.lineTo(e2x, e2y);
+        ctx.lineTo(s2x, s2y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bright inner core
+        const cStart = seg.startHalf * 0.42;
+        const cEnd = seg.endHalf * 0.42;
+        ctx.fillStyle = `rgba(255, 248, 210, ${Math.min(0.85, (0.42 + seg.collimated * 0.25) * shimmer)})`;
+        ctx.beginPath();
+        ctx.moveTo(seg.startX + px * cStart, seg.startY + py * cStart);
+        ctx.lineTo(seg.endX + px * cEnd, seg.endY + py * cEnd);
+        ctx.lineTo(seg.endX - px * cEnd, seg.endY - py * cEnd);
+        ctx.lineTo(seg.startX - px * cStart, seg.startY - py * cStart);
+        ctx.closePath();
+        ctx.fill();
+
+        // Straight, parallel ray lines become clearer as a seal narrows the beam (level 1 -> 5)
+        if (seg.collimated > 0.15) {
+          ctx.strokeStyle = `rgba(255, 250, 224, ${Math.min(0.85, seg.collimated * 0.65 * shimmer)})`;
+          ctx.lineWidth = 1;
+          for (const frac of [-0.65, 0, 0.65]) {
+            ctx.beginPath();
+            ctx.moveTo(seg.startX + px * seg.startHalf * frac, seg.startY + py * seg.startHalf * frac);
+            ctx.lineTo(seg.endX + px * seg.endHalf * frac, seg.endY + py * seg.endHalf * frac);
+            ctx.stroke();
+          }
+        }
+      }
 
       // Soft glow flare at the emitter origin
       const flare = ctx.createRadialGradient(
@@ -1353,9 +1422,29 @@
     const clickedSeal = hitTestSeal(pos.x, pos.y);
     if (clickedSeal > 0) {
       selectSeal(clickedSeal);
-    } else {
-      activate();
+      return;
     }
+
+    // Clicking a wax seal stamp on the grid cycles its narrowing level (1 -> 5 -> 1)
+    if (
+      pos.x >= GRID.x &&
+      pos.x < GRID.x + GRID.w &&
+      pos.y >= GRID.y &&
+      pos.y < GRID.y + GRID.h
+    ) {
+      const col = Math.floor((pos.x - GRID.x) / TILE);
+      const row = Math.floor((pos.y - GRID.y) / TILE);
+      const cell = G.grid[row][col];
+      if (cell.type === "seal") {
+        pushUndo();
+        cell.level = (cell.level % 5) + 1;
+        G.lastAction = `Seal narrowed to L${cell.level}`;
+        updateBeams();
+        return;
+      }
+    }
+
+    activate();
   });
 
   window.addEventListener("mouseup", () => {
