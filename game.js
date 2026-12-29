@@ -146,6 +146,7 @@
   const overlayActions = document.getElementById("overlay-actions");
   const statusPills = Array.from(document.querySelectorAll(".status-pill"));
   const undoBtn = document.getElementById("undo-btn");
+  const muteBtn = document.getElementById("mute-btn");
 
   function getCurrentLevel() {
     return LEVELS[G.mapIndex] || LEVELS[0];
@@ -613,7 +614,99 @@
     fpsTimer: 0,
     lastTimestamp: 0,
     rafId: null,
+    muted: false,
+    audioCtx: null,
   };
+
+  // --- Simple Web Audio synthesizer ---
+  function getAudioCtx() {
+    if (G.muted) return null;
+    if (!G.audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      G.audioCtx = new AC();
+    }
+    if (G.audioCtx.state === "suspended") {
+      G.audioCtx.resume().catch(() => {});
+    }
+    return G.audioCtx;
+  }
+
+  function playStampThud() {
+    const ac = getAudioCtx();
+    if (!ac) return;
+    const now = ac.currentTime;
+
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.12);
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  function playChime() {
+    const ac = getAudioCtx();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const freqs = [660, 990, 1320];
+    freqs.forEach((f, idx) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "sine";
+      const t = now + idx * 0.045;
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(t);
+      osc.stop(t + 0.44);
+    });
+  }
+
+  function playTune(notes, step, dur, type) {
+    const ac = getAudioCtx();
+    if (!ac) return;
+    const now = ac.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      const t = now + i * step;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    });
+  }
+
+  function playWinTune() {
+    playTune([523.25, 659.25, 783.99, 1046.5], 0.095, 0.36, "triangle");
+  }
+
+  function playLoseTune() {
+    playTune([329.63, 293.66, 261.63, 220.0], 0.12, 0.38, "sawtooth");
+  }
+
+  function updateMuteButton() {
+    if (!muteBtn) return;
+    muteBtn.setAttribute("aria-pressed", String(G.muted));
+    muteBtn.textContent = G.muted ? "Muted" : "Sound: On";
+  }
+
+  function toggleMute() {
+    G.muted = !G.muted;
+    updateMuteButton();
+  }
 
   function getSealRect(index) {
     const totalW = SEAL_COUNT * SEAL_SLOT.width + (SEAL_COUNT - 1) * SEAL_SLOT.gap;
@@ -793,9 +886,11 @@
   function recordSealActivation(sealCell, label) {
     G.activePulse = 1;
     G.activations += 1;
+    playStampThud();
     if (G.activations % REVERSALS === 0 && sealCell) {
       const flipped = flipAdjacentConveyors(sealCell.row, sealCell.col);
       G.reversals = REVERSALS;
+      playChime();
       if (flipped > 0) {
         triggerShake(0.32, 8);
       }
@@ -892,6 +987,12 @@
     });
   }
 
+  if (muteBtn) {
+    muteBtn.addEventListener("click", () => {
+      toggleMute();
+    });
+  }
+
   for (const pill of statusPills) {
       const isActive = pill.dataset.state === G.state;
       pill.setAttribute("aria-pressed", String(isActive));
@@ -974,7 +1075,13 @@
 
   function setState(nextState) {
     if (!Object.values(STATES).includes(nextState)) return;
+    const prevState = G.state;
     G.state = nextState;
+    if (nextState === STATES.WIN && prevState !== STATES.WIN) {
+      playWinTune();
+    } else if (nextState === STATES.LOST && prevState !== STATES.LOST) {
+      playLoseTune();
+    }
     updateStatusPills();
     updateUndoButton();
     renderOverlay();
@@ -2305,6 +2412,12 @@
     });
   }
 
+  if (muteBtn) {
+    muteBtn.addEventListener("click", () => {
+      toggleMute();
+    });
+  }
+
   for (const pill of statusPills) {
     pill.addEventListener("click", () => {
       const targetState = pill.dataset.state;
@@ -2430,6 +2543,11 @@
 
     if (key === "z" && G.state === STATES.PLAYING) {
       undo();
+      return;
+    }
+
+    if (key === "m") {
+      toggleMute();
       return;
     }
 
