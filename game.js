@@ -1,19 +1,19 @@
 (() => {
-  // --- Tunable numbers ---
+  // --- Tunable numbers (HARD difficulty) ---
   const WIDTH = 960;
   const HEIGHT = 540;
   const MAX_DT = 0.05;
-  const ENERGY = 100;
-  const SEAL_ENERGY_COST = 15;
-  const ENERGY_REFILL_PER_SEC = 6;
-  const INK_SPEED = 220;
-  const INK_SPAWN_INTERVAL = 4.2;
-  const INK_MAX_BOLTS = 4;
+  const ENERGY = 65;
+  const SEAL_ENERGY_COST = 18;
+  const ENERGY_REFILL_PER_SEC = 4;
+  const INK_SPEED = 360;
+  const INK_SPAWN_INTERVAL = 2.6;
+  const INK_MAX_BOLTS = 6;
   const INK_LIFE_SECONDS = 9;
-  const BOLT_CLEAR_RATE = 1.6;
+  const BOLT_CLEAR_RATE = 1.4;
   const CORRUPTION_MAX = 100;
-  const CORRUPTION_PER_BOLT_SEC = 2.8;
-  const CORRUPTION_CLEAR_BONUS = 10;
+  const CORRUPTION_PER_BOLT_SEC = 4.5;
+  const CORRUPTION_CLEAR_BONUS = 6;
   const BEST_TIMES_KEY = "luthier_bobbin_best_times_v1";
   const REVERSALS = 3;
   const SEAL_COUNT = 6;
@@ -21,8 +21,8 @@
   const NARROW_MIN = 28;
   const NARROW_MAX = 100;
   const MAX_UNDO = 32;
-  const APERTURE_FILL_SECONDS = 2;
-  const NARROW_BEAM_THRESHOLD = 0.4;
+  const APERTURE_FILL_SECONDS = 2.5;
+  const NARROW_BEAM_THRESHOLD = 0.6;
 
   const SEAL_SLOT = Object.freeze({
     width: 68,
@@ -75,12 +75,12 @@
     {
       name: "Twin Lanes",
       noInk: false,
-      maxEnergy: 65,
-      inkSpeed: 340,
-      narrowThreshold: 0.72,
+      maxEnergy: 55,
+      inkSpeed: 440,
+      narrowThreshold: 0.8,
       crossLaneFlip: true,
       simultaneousWin: true,
-      tip: "Flipping a lane flips the other lane too! Less energy, faster ink, tighter aim — fill BOTH apertures together!",
+      tip: "HARD: Flipping a lane flips both! Low energy, fast ink, L4+ aim — fill BOTH apertures together!",
       rows: [
         "########################",
         "#......................#",
@@ -1149,6 +1149,7 @@
   function resetRun() {
     const level = getCurrentLevel();
     G.elapsed = 0;
+    G.ambientTime = 0;
     G.energy = level.maxEnergy || ENERGY;
     G.inkSpeed = level.inkSpeed || INK_SPEED;
     G.reversals = REVERSALS;
@@ -1158,19 +1159,27 @@
     G.energyWarn = 0;
     G.activations = 0;
     G.grid = parseTextMap(level.rows);
+    G.beams = [];
+    G.litSeals = 0;
+    G.totalSeals = 0;
     G.inkBolts = [];
-    G.inkSpawnTimer = 1.5;
+    G.inkSpawnTimer = 1.0;
+    G.nextBoltId = 1;
     G.corruption = 0;
     G.boltsCleared = 0;
     G.shakeTime = 0;
+    G.shakeDuration = 0.32;
     G.shakeIntensity = 0;
     G.splashes = [];
     G.filledApertures = 0;
     G.totalApertures = 0;
     G.isNewBest = false;
-    updateBeams();
     G.lastAction = "Ready";
     G.history = [];
+    G.keys = {};
+    G.mouse.down = false;
+    G.lastTimestamp = 0;
+    updateBeams();
     updateUndoButton();
   }
 
