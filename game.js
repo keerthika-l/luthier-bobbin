@@ -32,37 +32,37 @@
     y: 96,
   });
 
-  // 24 x 13 text maps:
+  // 24 x 13 text maps (6-10 seals per map):
   // '.' empty | '#' blocker | 'E' emitter | 'S' seal | 'A' aperture | '>','<','^','v' conveyor
   const MAPS = [
     [
       "########################",
-      "#E>>>>>A>>>>>v.........#",
-      "#............v....S....#",
-      "#..####......v....^....#",
-      "#..#..#..>>>>A>>>>^....#",
-      "#..#..#..^.............#",
-      "#..#..#..^..####..A....#",
-      "#..#..#..^..#..#..v....#",
-      "#..####..^..#..#..v....#",
-      "#........^..####..v....#",
-      "#..E>>>>>A>>>>>>>>v....#",
-      "#.................>>>S.#",
+      "#E>>>>>A>>>>S>>>v....S.#",
+      "#...............v......#",
+      "#..####......S..v..S...#",
+      "#..#..#..>>>>A>>v..^...#",
+      "#..#..#..^.........^...#",
+      "#E>>>>>>A>>>S...####...#",
+      "#..#..#..^......#..#...#",
+      "#..####..^..S...#..#...#",
+      "#........^......####...#",
+      "#..E>>>>>A>>>>>>S...v..#",
+      "#...................S..#",
       "########################",
     ],
     [
       "########################",
-      "#E>>>>v........E>>>>v..#",
+      "#E>>>>v..S.....E>>>>v..#",
       "#.....v..####.......v..#",
       "#.....>>>A..#..S<<<<<..#",
-      "#........#..#..........#",
+      "#..S.....#..#......S...#",
       "#..###...#..####..A..###",
       "#..#S#...v........^..#.#",
-      "#..#.#...>>>>>>v..^..#.#",
-      "#..###.........v..^..###",
-      "#.........####.v..^....#",
+      "#E>>>>>A>>>>v..S..^..#.#",
+      "#..###......v..S..^..###",
+      "#.........####.v..^..S.#",
       "#..E>>>>>>A..#.>>>^....#",
-      "#.........####.........#",
+      "#..S......####.........#",
       "########################",
     ],
   ];
@@ -123,22 +123,160 @@
       for (let c = 0; c < GRID_COLS; c += 1) {
         const ch = line[c] || ".";
         if (ch === "#") {
-          row.push({ type: "blocker", dir: null, row: r, col: c });
+          row.push({ type: "blocker", dir: null, row: r, col: c, lit: false });
         } else if (ch === "E") {
-          row.push({ type: "emitter", dir: null, row: r, col: c });
+          row.push({ type: "emitter", dir: null, row: r, col: c, lit: false });
         } else if (ch === "S") {
-          row.push({ type: "seal", dir: null, row: r, col: c });
+          row.push({ type: "seal", dir: null, row: r, col: c, lit: false });
         } else if (ch === "A") {
-          row.push({ type: "aperture", dir: null, row: r, col: c });
+          row.push({ type: "aperture", dir: null, row: r, col: c, lit: false });
         } else if (ch === ">" || ch === "<" || ch === "^" || ch === "v") {
-          row.push({ type: "conveyor", dir: ch, row: r, col: c });
+          row.push({ type: "conveyor", dir: ch, row: r, col: c, lit: false });
         } else {
-          row.push({ type: "empty", dir: null, row: r, col: c });
+          row.push({ type: "empty", dir: null, row: r, col: c, lit: false });
         }
       }
       grid.push(row);
     }
     return grid;
+  }
+
+  function dirToVector(dir) {
+    if (dir === "<") return { dx: -1, dy: 0 };
+    if (dir === "^") return { dx: 0, dy: -1 };
+    if (dir === "v") return { dx: 0, dy: 1 };
+    return { dx: 1, dy: 0 };
+  }
+
+  function getEmitterVector(row, col) {
+    const candidates = [
+      { dx: 1, dy: 0, match: ">" },
+      { dx: -1, dy: 0, match: "<" },
+      { dx: 0, dy: 1, match: "v" },
+      { dx: 0, dy: -1, match: "^" },
+    ];
+    for (const cand of candidates) {
+      const nr = row + cand.dy;
+      const nc = col + cand.dx;
+      if (nr >= 0 && nr < GRID_ROWS && nc >= 0 && nc < GRID_COLS) {
+        const neighbor = G.grid[nr][nc];
+        if (neighbor.type === "conveyor" && neighbor.dir === cand.match) {
+          return { dx: cand.dx, dy: cand.dy };
+        }
+      }
+    }
+    return { dx: 1, dy: 0 };
+  }
+
+  function updateBeams() {
+    let totalSeals = 0;
+    let litSeals = 0;
+    const beams = [];
+
+    // Clear previous frame's lit flag
+    for (let r = 0; r < GRID_ROWS; r += 1) {
+      for (let c = 0; c < GRID_COLS; c += 1) {
+        const cell = G.grid[r][c];
+        cell.lit = false;
+        if (cell.type === "seal") {
+          totalSeals += 1;
+        }
+      }
+    }
+
+    const coneSpreadRatio = G.aperture / NARROW_MAX;
+    const maxSpreadHalfWidth = TILE * (0.28 + coneSpreadRatio * 1.15);
+
+    // Emit a wide glowing cone from each emitter
+    for (let r = 0; r < GRID_ROWS; r += 1) {
+      for (let c = 0; c < GRID_COLS; c += 1) {
+        const cell = G.grid[r][c];
+        if (cell.type !== "emitter") continue;
+
+        const { dx, dy } = getEmitterVector(r, c);
+        const startX = GRID.x + c * TILE + TILE / 2;
+        const startY = GRID.y + r * TILE + TILE / 2;
+
+        let endCol = c;
+        let endRow = r;
+        let steps = 0;
+        let narrowFactor = 1;
+
+        while (true) {
+          const nc = endCol + dx;
+          const nr = endRow + dy;
+          if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) break;
+
+          const target = G.grid[nr][nc];
+          if (target.type === "blocker") break;
+
+          endCol = nc;
+          endRow = nr;
+          steps += 1;
+          target.lit = true;
+
+          if (target.type === "aperture") {
+            // Aperture subtly focuses/narrows the beam cone according to G.aperture
+            narrowFactor = Math.min(narrowFactor, 0.45 + coneSpreadRatio * 0.55);
+          }
+
+          if (steps >= GRID_COLS + GRID_ROWS) break;
+        }
+
+        const endX = GRID.x + endCol * TILE + TILE / 2 + dx * (TILE * 0.45);
+        const endY = GRID.y + endRow * TILE + TILE / 2 + dy * (TILE * 0.45);
+        const distance = Math.hypot(endX - startX, endY - startY);
+        const endHalfWidth = Math.max(
+          TILE * 0.25,
+          Math.min(maxSpreadHalfWidth, distance * 0.14) * narrowFactor
+        );
+
+        beams.push({
+          startX,
+          startY,
+          endX,
+          endY,
+          dx,
+          dy,
+          distance,
+          startHalfWidth: TILE * 0.2,
+          endHalfWidth,
+        });
+
+        // Also light any seals caught within the wide cone envelope
+        for (let sr = 0; sr < GRID_ROWS; sr += 1) {
+          for (let sc = 0; sc < GRID_COLS; sc += 1) {
+            const scell = G.grid[sr][sc];
+            if (scell.type !== "seal" || scell.lit) continue;
+            const sx = GRID.x + sc * TILE + TILE / 2;
+            const sy = GRID.y + sr * TILE + TILE / 2;
+            const vx = sx - startX;
+            const vy = sy - startY;
+            const proj = vx * dx + vy * dy;
+            if (proj > 0 && proj <= distance + TILE * 0.25) {
+              const perp = Math.abs(vx * -dy + vy * dx);
+              const t = Math.min(1, proj / Math.max(1, distance));
+              const halfAtT = TILE * 0.2 + (endHalfWidth - TILE * 0.2) * t;
+              if (perp <= halfAtT + TILE * 0.28) {
+                scell.lit = true;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    for (let r = 0; r < GRID_ROWS; r += 1) {
+      for (let c = 0; c < GRID_COLS; c += 1) {
+        if (G.grid[r][c].type === "seal" && G.grid[r][c].lit) {
+          litSeals += 1;
+        }
+      }
+    }
+
+    G.beams = beams;
+    G.litSeals = litSeals;
+    G.totalSeals = totalSeals;
   }
 
   // --- Single game data object ---
@@ -155,6 +293,9 @@
     activations: 0,
     mapIndex: 0,
     grid: parseTextMap(MAPS[0]),
+    beams: [],
+    litSeals: 0,
+    totalSeals: 0,
     lastAction: "Ready",
     history: [],
     mouse: {
@@ -355,6 +496,7 @@
     G.activePulse = 0;
     G.activations = 0;
     G.grid = parseTextMap(MAPS[G.mapIndex]);
+    updateBeams();
     G.lastAction = "Ready";
     G.history = [];
   }
@@ -368,12 +510,14 @@
     // Subtle background motion on menu; active gameplay timer only in PLAYING.
     if (G.state === STATES.MENU) {
       G.ambientTime += dt;
+      updateBeams();
     } else if (G.state === STATES.PLAYING) {
       G.ambientTime += dt;
       G.elapsed += dt;
       if (G.activePulse > 0) {
         G.activePulse = Math.max(0, G.activePulse - dt * 3.2);
       }
+      updateBeams();
     }
   }
 
@@ -721,7 +865,7 @@
     ctx.restore();
   }
 
-  function drawSeal(x, y, s) {
+  function drawSeal(x, y, s, lit) {
     const cx = x + s / 2;
     const cy = y + s / 2;
     const r = s * 0.38;
@@ -729,27 +873,124 @@
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Crimson wax circle
-    ctx.fillStyle = "#9b342b";
-    ctx.strokeStyle = "#5e1c16";
-    ctx.lineWidth = 1.6;
+    // Warm halo when struck by a glowing emitter cone
+    if (lit) {
+      const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.9);
+      halo.addColorStop(0, "rgba(255, 224, 128, 0.72)");
+      halo.addColorStop(1, "rgba(255, 196, 72, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crimson wax circle (brightens when energized)
+    ctx.fillStyle = lit ? "#c94638" : "#9b342b";
+    ctx.strokeStyle = lit ? "#f7dc84" : "#5e1c16";
+    ctx.lineWidth = lit ? 2 : 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     // Inner gold stamp ring
-    ctx.strokeStyle = "#f0cf7b";
+    ctx.strokeStyle = lit ? "#fff2c2" : "#f0cf7b";
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
     ctx.stroke();
 
     // Small center pip
-    ctx.fillStyle = "#f7e3a3";
+    ctx.fillStyle = lit ? "#ffffff" : "#f7e3a3";
     ctx.beginPath();
-    ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+    ctx.arc(0, 0, lit ? 2.8 : 2.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBeams() {
+    if (!G.beams || G.beams.length === 0) return;
+    const shimmer = 0.92 + Math.sin(G.ambientTime * 6.5) * 0.08 + G.activePulse * 0.28;
+
+    ctx.save();
+    // Clip glowing cones cleanly inside the 24x13 grid
+    ctx.beginPath();
+    ctx.rect(GRID.x, GRID.y, GRID.w, GRID.h);
+    ctx.clip();
+
+    for (const b of G.beams) {
+      if (b.distance <= 2) continue;
+
+      // Perpendicular unit vector for cone half-width
+      const px = -b.dy;
+      const py = b.dx;
+
+      const s1x = b.startX + px * b.startHalfWidth;
+      const s1y = b.startY + py * b.startHalfWidth;
+      const s2x = b.startX - px * b.startHalfWidth;
+      const s2y = b.startY - py * b.startHalfWidth;
+
+      const e1x = b.endX + px * b.endHalfWidth;
+      const e1y = b.endY + py * b.endHalfWidth;
+      const e2x = b.endX - px * b.endHalfWidth;
+      const e2y = b.endY - py * b.endHalfWidth;
+
+      // Outer glowing cone fill
+      const coneGrad = ctx.createLinearGradient(b.startX, b.startY, b.endX, b.endY);
+      coneGrad.addColorStop(0, `rgba(255, 218, 108, ${Math.min(0.68, 0.5 * shimmer)})`);
+      coneGrad.addColorStop(0.45, `rgba(245, 192, 74, ${Math.min(0.44, 0.3 * shimmer)})`);
+      coneGrad.addColorStop(1, `rgba(235, 174, 58, ${Math.min(0.28, 0.14 * shimmer)})`);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowColor = "rgba(255, 200, 74, 0.7)";
+      ctx.shadowBlur = 18;
+
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      ctx.moveTo(s1x, s1y);
+      ctx.lineTo(e1x, e1y);
+      ctx.lineTo(e2x, e2y);
+      ctx.lineTo(s2x, s2y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright inner core cone
+      const coreGrad = ctx.createLinearGradient(b.startX, b.startY, b.endX, b.endY);
+      coreGrad.addColorStop(0, `rgba(255, 248, 210, ${Math.min(0.85, 0.68 * shimmer)})`);
+      coreGrad.addColorStop(0.6, `rgba(255, 224, 130, ${Math.min(0.45, 0.28 * shimmer)})`);
+      coreGrad.addColorStop(1, "rgba(255, 210, 100, 0.06)");
+
+      const cStart = b.startHalfWidth * 0.42;
+      const cEnd = b.endHalfWidth * 0.38;
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.moveTo(b.startX + px * cStart, b.startY + py * cStart);
+      ctx.lineTo(b.endX + px * cEnd, b.endY + py * cEnd);
+      ctx.lineTo(b.endX - px * cEnd, b.endY - py * cEnd);
+      ctx.lineTo(b.startX - px * cStart, b.startY - py * cStart);
+      ctx.closePath();
+      ctx.fill();
+
+      // Soft glow flare at the emitter origin
+      const flare = ctx.createRadialGradient(
+        b.startX,
+        b.startY,
+        2,
+        b.startX,
+        b.startY,
+        TILE * 0.9
+      );
+      flare.addColorStop(0, "rgba(255, 244, 194, 0.65)");
+      flare.addColorStop(1, "rgba(255, 194, 62, 0)");
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(b.startX, b.startY, TILE * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -806,6 +1047,9 @@
     }
     ctx.stroke();
 
+    // Draw glowing wide beam cones under emitters/seals so shapes stay crisp
+    drawBeams();
+
     // Draw each cell's shape from G.grid
     for (let r = 0; r < rows; r += 1) {
       for (let c = 0; c < cols; c += 1) {
@@ -815,7 +1059,7 @@
         if (cell.type === "blocker") drawBlocker(cx, cy, tile);
         else if (cell.type === "conveyor") drawConveyor(cx, cy, tile, cell.dir);
         else if (cell.type === "emitter") drawEmitter(cx, cy, tile);
-        else if (cell.type === "seal") drawSeal(cx, cy, tile);
+        else if (cell.type === "seal") drawSeal(cx, cy, tile, cell.lit);
         else if (cell.type === "aperture") drawAperture(cx, cy, tile);
       }
     }
@@ -960,7 +1204,7 @@
     ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "center";
     ctx.fillText(
-      `ENERGY ${Math.round(G.energy)}  |  INK ${G.inkSpeed}  |  REV ${G.reversals}  |  MAP ${G.mapIndex + 1}`,
+      `ENERGY ${Math.round(G.energy)}  |  INK ${G.inkSpeed}  |  REV ${G.reversals}  |  SEALS ${G.litSeals}/${G.totalSeals}`,
       WIDTH / 2,
       70.5
     );
@@ -1151,6 +1395,7 @@
     G.keys[event.key.toLowerCase()] = false;
   });
 
+  updateBeams();
   setState(STATES.MENU);
   G.rafId = window.requestAnimationFrame(loop);
 })();
