@@ -14,10 +14,58 @@
 
   const SEAL_SLOT = Object.freeze({
     width: 68,
-    height: 44,
+    height: 40,
     gap: 10,
-    y: HEIGHT - 84,
+    y: HEIGHT - 70,
   });
+
+  const GRID_COLS = 24;
+  const GRID_ROWS = 13;
+  const TILE = 28;
+  const GRID = Object.freeze({
+    cols: GRID_COLS,
+    rows: GRID_ROWS,
+    tile: TILE,
+    w: GRID_COLS * TILE,
+    h: GRID_ROWS * TILE,
+    x: Math.round((WIDTH - GRID_COLS * TILE) / 2),
+    y: 96,
+  });
+
+  // 24 x 13 text maps:
+  // '.' empty | '#' blocker | 'E' emitter | 'S' seal | 'A' aperture | '>','<','^','v' conveyor
+  const MAPS = [
+    [
+      "########################",
+      "#E>>>>>A>>>>>v.........#",
+      "#............v....S....#",
+      "#..####......v....^....#",
+      "#..#..#..>>>>A>>>>^....#",
+      "#..#..#..^.............#",
+      "#..#..#..^..####..A....#",
+      "#..#..#..^..#..#..v....#",
+      "#..####..^..#..#..v....#",
+      "#........^..####..v....#",
+      "#..E>>>>>A>>>>>>>>v....#",
+      "#.................>>>S.#",
+      "########################",
+    ],
+    [
+      "########################",
+      "#E>>>>v........E>>>>v..#",
+      "#.....v..####.......v..#",
+      "#.....>>>A..#..S<<<<<..#",
+      "#........#..#..........#",
+      "#..###...#..####..A..###",
+      "#..#S#...v........^..#.#",
+      "#..#.#...>>>>>>v..^..#.#",
+      "#..###.........v..^..###",
+      "#.........####.v..^....#",
+      "#..E>>>>>>A..#.>>>^....#",
+      "#.........####.........#",
+      "########################",
+    ],
+  ];
 
   const PAGE = Object.freeze({
     x: 42,
@@ -67,6 +115,32 @@
   const overlayActions = document.getElementById("overlay-actions");
   const statusPills = Array.from(document.querySelectorAll(".status-pill"));
 
+  function parseTextMap(rows) {
+    const grid = [];
+    for (let r = 0; r < GRID_ROWS; r += 1) {
+      const line = rows[r] || "";
+      const row = [];
+      for (let c = 0; c < GRID_COLS; c += 1) {
+        const ch = line[c] || ".";
+        if (ch === "#") {
+          row.push({ type: "blocker", dir: null, row: r, col: c });
+        } else if (ch === "E") {
+          row.push({ type: "emitter", dir: null, row: r, col: c });
+        } else if (ch === "S") {
+          row.push({ type: "seal", dir: null, row: r, col: c });
+        } else if (ch === "A") {
+          row.push({ type: "aperture", dir: null, row: r, col: c });
+        } else if (ch === ">" || ch === "<" || ch === "^" || ch === "v") {
+          row.push({ type: "conveyor", dir: ch, row: r, col: c });
+        } else {
+          row.push({ type: "empty", dir: null, row: r, col: c });
+        }
+      }
+      grid.push(row);
+    }
+    return grid;
+  }
+
   // --- Single game data object ---
   const G = {
     state: STATES.MENU,
@@ -79,6 +153,8 @@
     aperture: NARROW_MAX,
     activePulse: 0,
     activations: 0,
+    mapIndex: 0,
+    grid: parseTextMap(MAPS[0]),
     lastAction: "Ready",
     history: [],
     mouse: {
@@ -278,6 +354,7 @@
     G.aperture = NARROW_MAX;
     G.activePulse = 0;
     G.activations = 0;
+    G.grid = parseTextMap(MAPS[G.mapIndex]);
     G.lastAction = "Ready";
     G.history = [];
   }
@@ -525,15 +602,15 @@
   }
 
   function drawFancyInitial() {
-    const bx = PAGE.x + 56;
-    const by = PAGE.y + 84;
-    const size = 96;
+    const bx = PAGE.x + 28;
+    const by = GRID.y + 4;
+    const size = 64;
 
     ctx.save();
 
     // Illuminated box backing
     const boxGrad = ctx.createLinearGradient(bx, by, bx + size, by + size);
-    boxGrad.addColorStop(0, "rgba(196, 148, 52, 0.22)");
+    boxGrad.addColorStop(0, "rgba(196, 148, 52, 0.24)");
     boxGrad.addColorStop(1, "rgba(130, 88, 32, 0.14)");
     ctx.fillStyle = boxGrad;
     ctx.beginPath();
@@ -542,122 +619,234 @@
 
     // Box gold double border
     ctx.strokeStyle = makeGoldGradient(bx, by, bx + size, by + size);
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
     ctx.strokeStyle = "rgba(122, 82, 24, 0.45)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(bx + 6, by + 6, size - 12, size - 12, 3);
+    ctx.roundRect(bx + 5, by + 5, size - 10, size - 10, 3);
     ctx.stroke();
 
-    // Subtle filigree cross-flourish inside the box
+    // Subtle filigree ring inside the box
     ctx.strokeStyle = "rgba(148, 106, 40, 0.22)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(bx + size / 2, by + size / 2, 31, 0, Math.PI * 2);
+    ctx.arc(bx + size / 2, by + size / 2, 21, 0, Math.PI * 2);
     ctx.stroke();
 
     // Big fancy illuminated serif "L"
-    ctx.font = '700 72px Georgia, "Times New Roman", serif';
+    ctx.font = '700 48px Georgia, "Times New Roman", serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
     // Drop shadow
     ctx.fillStyle = "rgba(74, 48, 18, 0.28)";
-    ctx.fillText("L", bx + size / 2 + 2.5, by + size / 2 + 5.5);
+    ctx.fillText("L", bx + size / 2 + 2, by + size / 2 + 4);
 
     // Rich gold-leaf fill with dark sepia outline
-    ctx.fillStyle = makeGoldGradient(bx + 18, by + 12, bx + size - 18, by + size - 12);
-    ctx.fillText("L", bx + size / 2, by + size / 2 + 3);
+    ctx.fillStyle = makeGoldGradient(bx + 12, by + 8, bx + size - 12, by + size - 8);
+    ctx.fillText("L", bx + size / 2, by + size / 2 + 2);
     ctx.strokeStyle = "#6e4b16";
-    ctx.lineWidth = 1.6;
-    ctx.strokeText("L", bx + size / 2, by + size / 2 + 3);
-
-    // Small decorative flourish under the initial
-    ctx.strokeStyle = "rgba(122, 82, 24, 0.48)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(bx + 14, by + size - 12);
-    ctx.quadraticCurveTo(bx + size / 2, by + size - 4, bx + size - 14, by + size - 12);
-    ctx.stroke();
-
-    // Quiet illuminated folio caption next to the drop cap
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = "rgba(88, 60, 28, 0.72)";
-    ctx.font = 'italic 600 18px Georgia, "Times New Roman", serif';
-    ctx.fillText("uthier", bx + size + 12, by + 12);
-    ctx.fillStyle = "rgba(104, 72, 34, 0.55)";
-    ctx.font = 'italic 13px Georgia, "Times New Roman", serif';
-    ctx.fillText("bobbin folio", bx + size + 14, by + 37);
+    ctx.lineWidth = 1.4;
+    ctx.strokeText("L", bx + size / 2, by + size / 2 + 2);
 
     ctx.restore();
   }
 
-  function drawCenterVisual() {
-    const cx = WIDTH / 2 + 12;
-    const cy = HEIGHT / 2 - 4;
-    const t = G.ambientTime;
-    const radius = 34 + (G.aperture / NARROW_MAX) * 62;
-    const pulse = G.activePulse;
+  function drawBlocker(x, y, s) {
+    ctx.fillStyle = "#56432e";
+    ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+    ctx.strokeStyle = "#362719";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 1.5, y + 1.5, s - 3, s - 3);
+    // Subtle top bevel highlight
+    ctx.fillStyle = "rgba(246, 224, 178, 0.14)";
+    ctx.fillRect(x + 3, y + 3, s - 6, 4);
+  }
+
+  function drawConveyor(x, y, s, dir) {
+    const cx = x + s / 2;
+    const cy = y + s / 2;
+    const shift = ((G.ambientTime * 22) % 10) - 5;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(92, 68, 42, 0.16)";
+    ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+
+    ctx.translate(cx, cy);
+    if (dir === "<") ctx.rotate(Math.PI);
+    else if (dir === "v") ctx.rotate(Math.PI / 2);
+    else if (dir === "^") ctx.rotate(-Math.PI / 2);
+
+    ctx.strokeStyle = "rgba(84, 58, 28, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Two scrolling chevron arrows
+    for (const offset of [-6, 4]) {
+      const ax = offset + shift * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(ax - 3.5, -5);
+      ctx.lineTo(ax + 2.5, 0);
+      ctx.lineTo(ax - 3.5, 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawEmitter(x, y, s) {
+    const cx = x + s / 2;
+    const cy = y + s / 2;
+    const pulse = 1 + Math.sin(G.ambientTime * 4) * 0.08;
 
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Activation pulse wave
-    if (pulse > 0) {
-      ctx.strokeStyle = `rgba(182, 128, 30, ${pulse * 0.75})`;
-      ctx.lineWidth = 4 * pulse;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius + (1 - pulse) * 52, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    // Outer brass diamond
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#b98524";
+    ctx.strokeStyle = "#5c3d0e";
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(-9, -9, 18, 18);
+    ctx.strokeRect(-9, -9, 18, 18);
 
-    // Outer ring reflects Q/E narrow aperture
-    ctx.strokeStyle =
-      G.state === STATES.PLAYING
-        ? "rgba(44, 114, 74, 0.5)"
-        : "rgba(138, 96, 30, 0.35)";
-    ctx.lineWidth = 2;
+    // Glowing amber core
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = "#fde49b";
     ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, 4.5 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSeal(x, y, s) {
+    const cx = x + s / 2;
+    const cy = y + s / 2;
+    const r = s * 0.38;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Crimson wax circle
+    ctx.fillStyle = "#9b342b";
+    ctx.strokeStyle = "#5e1c16";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
-    // Orbiting loop indicator so active vs paused loop is visually obvious
-    const angle = t * 1.4;
-    const orbX = Math.cos(angle) * radius;
-    const orbY = Math.sin(angle) * radius;
-    ctx.fillStyle = G.state === STATES.PLAYING ? "#2c7a4d" : "#b88424";
+    // Inner gold stamp ring
+    ctx.strokeStyle = "#f0cf7b";
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(orbX, orbY, 6, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
 
-    // Rotating bobbin-like center mark
-    ctx.rotate(t * 0.5);
-    ctx.strokeStyle =
-      pulse > 0 ? "#b88424" : "rgba(82, 56, 26, 0.45)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-22, -22, 44, 44);
-
-    ctx.fillStyle =
-      pulse > 0 ? "rgba(218, 170, 68, 0.35)" : "rgba(120, 84, 34, 0.14)";
+    // Small center pip
+    ctx.fillStyle = "#f7e3a3";
     ctx.beginPath();
-    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.restore();
+  }
 
-    // Selected seal label centered under the ring
+  function drawAperture(x, y, s) {
+    const ratio = G.aperture / NARROW_MAX;
+    const gap = 3 + ratio * (s * 0.42);
+    const gateThickness = (s - gap) / 2;
+
     ctx.save();
-    ctx.fillStyle = "rgba(68, 46, 22, 0.85)";
-    ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textAlign = "center";
-    ctx.fillText(
-      `SEAL ${G.selectedSeal}  ·  GAP ${G.aperture}  ·  ${G.lastAction.toUpperCase()}`,
-      cx,
-      cy + radius + 24
-    );
+    // Soft frame backdrop
+    ctx.fillStyle = "rgba(44, 114, 74, 0.14)";
+    ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+
+    // Two opposing brass/jade shutters that narrow with Q/E
+    ctx.fillStyle = "#2f6b4b";
+    ctx.strokeStyle = "#1c432e";
+    ctx.lineWidth = 1.2;
+
+    ctx.fillRect(x + 2, y + 2, s - 4, Math.max(2, gateThickness - 2));
+    ctx.strokeRect(x + 2, y + 2, s - 4, Math.max(2, gateThickness - 2));
+
+    const bottomY = y + s - Math.max(2, gateThickness - 2) - 2;
+    ctx.fillRect(x + 2, bottomY, s - 4, Math.max(2, gateThickness - 2));
+    ctx.strokeRect(x + 2, bottomY, s - 4, Math.max(2, gateThickness - 2));
+
+    // Gold inner slot highlight
+    ctx.strokeStyle = "rgba(229, 184, 105, 0.85)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 1.5, y + 1.5, s - 3, s - 3);
+    ctx.restore();
+  }
+
+  function drawGridMap() {
+    const { x, y, w, h, tile, rows, cols } = GRID;
+
+    ctx.save();
+    // Subtle parchment inset backing
+    ctx.fillStyle = "rgba(116, 82, 38, 0.08)";
+    ctx.fillRect(x, y, w, h);
+
+    // Grid cells
+    ctx.strokeStyle = "rgba(116, 82, 38, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let c = 0; c <= cols; c += 1) {
+      const gx = x + c * tile + 0.5;
+      ctx.moveTo(gx, y);
+      ctx.lineTo(gx, y + h);
+    }
+    for (let r = 0; r <= rows; r += 1) {
+      const gy = y + r * tile + 0.5;
+      ctx.moveTo(x, gy);
+      ctx.lineTo(x + w, gy);
+    }
+    ctx.stroke();
+
+    // Draw each cell's shape from G.grid
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const cell = G.grid[r][c];
+        const cx = x + c * tile;
+        const cy = y + r * tile;
+        if (cell.type === "blocker") drawBlocker(cx, cy, tile);
+        else if (cell.type === "conveyor") drawConveyor(cx, cy, tile, cell.dir);
+        else if (cell.type === "emitter") drawEmitter(cx, cy, tile);
+        else if (cell.type === "seal") drawSeal(cx, cy, tile);
+        else if (cell.type === "aperture") drawAperture(cx, cy, tile);
+      }
+    }
+
+    // Highlight hovered tile
+    if (
+      G.mouse.inside &&
+      G.mouse.x >= x &&
+      G.mouse.x < x + w &&
+      G.mouse.y >= y &&
+      G.mouse.y < y + h
+    ) {
+      const hc = Math.floor((G.mouse.x - x) / tile);
+      const hr = Math.floor((G.mouse.y - y) / tile);
+      ctx.strokeStyle = "rgba(184, 132, 36, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + hc * tile + 1, y + hr * tile + 1, tile - 2, tile - 2);
+    }
+
+    // Activation pulse around the grid border
+    if (G.activePulse > 0) {
+      ctx.strokeStyle = `rgba(182, 128, 30, ${G.activePulse * 0.75})`;
+      ctx.lineWidth = 4 * G.activePulse;
+      ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
+    }
+
+    // Crisp outer frame
+    ctx.strokeStyle = "rgba(122, 82, 24, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
+
     ctx.restore();
   }
 
@@ -692,14 +881,14 @@
       ctx.stroke();
 
       ctx.fillStyle = selected ? "#4a300b" : "#5e411d";
-      ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`[${sealNumber}]`, r.x + r.w / 2, r.y + 15);
+      ctx.fillText(`[${sealNumber}]`, r.x + r.w / 2, r.y + 13);
 
       ctx.fillStyle = selected ? "#5b3b0f" : "#7c5a2c";
-      ctx.font = '600 10px system-ui, -apple-system, "Segoe UI", sans-serif';
-      ctx.fillText(`SEAL ${sealNumber}`, r.x + r.w / 2, r.y + 31);
+      ctx.font = '600 9.5px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillText(`SEAL ${sealNumber}`, r.x + r.w / 2, r.y + 28);
     }
     ctx.restore();
   }
@@ -715,7 +904,7 @@
       : "rgba(74, 48, 22, 0.5)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(0, 0, G.mouse.down ? 8 : 11, 0, Math.PI * 2);
+    ctx.arc(0, 0, G.mouse.down ? 7 : 10, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.beginPath();
@@ -735,7 +924,7 @@
 
     // Top-left status badge
     ctx.beginPath();
-    ctx.roundRect(76, 56, 178, 32, 7);
+    ctx.roundRect(76, 54, 178, 32, 7);
     ctx.fill();
     ctx.stroke();
 
@@ -752,18 +941,18 @@
 
     ctx.fillStyle = dotColor;
     ctx.beginPath();
-    ctx.arc(92, 72, 5, 0, Math.PI * 2);
+    ctx.arc(92, 70, 5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#f7eedb";
     ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.textBaseline = "middle";
-    ctx.fillText(`STATUS: ${G.state.toUpperCase()}`, 106, 72.5);
+    ctx.fillText(`STATUS: ${G.state.toUpperCase()}`, 106, 70.5);
 
     // Top-center tuning stats from G
     ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
     ctx.beginPath();
-    ctx.roundRect(WIDTH / 2 - 166, 56, 332, 32, 7);
+    ctx.roundRect(WIDTH / 2 - 178, 54, 356, 32, 7);
     ctx.fill();
     ctx.stroke();
 
@@ -771,15 +960,15 @@
     ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "center";
     ctx.fillText(
-      `ENERGY ${Math.round(G.energy)}  |  INK ${G.inkSpeed}  |  REV ${G.reversals}`,
+      `ENERGY ${Math.round(G.energy)}  |  INK ${G.inkSpeed}  |  REV ${G.reversals}  |  MAP ${G.mapIndex + 1}`,
       WIDTH / 2,
-      72.5
+      70.5
     );
 
     // Top-right metrics (time & FPS)
     ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
     ctx.beginPath();
-    ctx.roundRect(WIDTH - 254, 56, 178, 32, 7);
+    ctx.roundRect(WIDTH - 254, 54, 178, 32, 7);
     ctx.fill();
     ctx.stroke();
 
@@ -788,7 +977,7 @@
     ctx.fillText(
       `${formatTime(G.elapsed)}  |  ${String(G.fps).padStart(2, " ")} FPS`,
       WIDTH - 90,
-      72.5
+      70.5
     );
 
     ctx.restore();
@@ -812,7 +1001,7 @@
     drawParchmentPage();
     drawVineDrawings();
     drawFancyInitial();
-    drawCenterVisual();
+    drawGridMap();
     drawSealDock();
     drawHud();
     drawMouseReticle();
