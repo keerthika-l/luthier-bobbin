@@ -14,6 +14,7 @@
   const CORRUPTION_MAX = 100;
   const CORRUPTION_PER_BOLT_SEC = 2.8;
   const CORRUPTION_CLEAR_BONUS = 10;
+  const BEST_TIMES_KEY = "luthier_bobbin_best_times_v1";
   const REVERSALS = 3;
   const SEAL_COUNT = 6;
   const NARROW_STEP = 12;
@@ -158,6 +159,37 @@
 
   function getLevelNarrowThreshold() {
     return getCurrentLevel().narrowThreshold || NARROW_BEAM_THRESHOLD;
+  }
+
+  function loadBestTimes() {
+    try {
+      const raw = window.localStorage.getItem(BEST_TIMES_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveBestTime(levelIndex, seconds) {
+    const key = String(levelIndex);
+    const prev = G.bestTimes[key];
+    if (typeof prev !== "number" || seconds < prev) {
+      G.bestTimes[key] = seconds;
+      try {
+        window.localStorage.setItem(BEST_TIMES_KEY, JSON.stringify(G.bestTimes));
+      } catch {
+        // Ignore storage quota/privacy errors
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function getBestTimeLabel(levelIndex) {
+    const val = G.bestTimes[String(levelIndex)];
+    return typeof val === "number" ? formatTime(val) : "--:--";
   }
 
   function parseTextMap(rows) {
@@ -616,6 +648,8 @@
     rafId: null,
     muted: false,
     audioCtx: null,
+    bestTimes: loadBestTimes(),
+    isNewBest: false,
   };
 
   // --- Simple Web Audio synthesizer ---
@@ -1015,6 +1049,8 @@
       overlayTitle.textContent = "Choose a Folio";
       overlayDesc.textContent =
         "Narrow the glowing beam with wax seals, bend it along conveyors, and fill every aperture.";
+      overlayTime.textContent = `L1 ${getBestTimeLabel(0)}  ·  L2 ${getBestTimeLabel(1)}`;
+      overlayStats.hidden = false;
       overlayActions.append(
         makeButton("Level 1: Tutorial", "btn-primary", () => {
           G.mapIndex = 0;
@@ -1029,14 +1065,19 @@
     }
 
     if (G.state === STATES.PAUSED) {
-      overlayEyebrow.textContent = "PAUSED";
-      overlayTitle.textContent = "Game Paused";
-      overlayDesc.textContent = "The simulation clock is frozen until you resume.";
-      overlayTime.textContent = formatTime(G.elapsed);
+      const level = getCurrentLevel();
+      overlayEyebrow.textContent = `PAUSED · LEVEL ${G.mapIndex + 1}`;
+      overlayTitle.textContent = level.name;
+      overlayDesc.textContent = "Game paused. Timer, ink, and beam charging are frozen.";
+      overlayTime.textContent = `${formatTime(G.elapsed)}  ·  Best ${getBestTimeLabel(G.mapIndex)}`;
       overlayStats.hidden = false;
       overlayActions.append(
         makeButton("Resume", "btn-primary", () => setState(STATES.PLAYING)),
         makeButton("Restart", "btn-secondary", startGame),
+        makeButton(G.muted ? "Unmute" : "Mute", "btn-secondary", () => {
+          toggleMute();
+          renderOverlay();
+        }),
         makeButton("Menu", "btn-secondary", () => setState(STATES.MENU))
       );
       return;
@@ -1044,12 +1085,14 @@
 
     if (G.state === STATES.WIN) {
       const hasNext = G.mapIndex < LEVELS.length - 1;
-      overlayEyebrow.textContent = `WIN · LEVEL ${G.mapIndex + 1}`;
+      overlayEyebrow.textContent = G.isNewBest
+        ? `NEW BEST · LEVEL ${G.mapIndex + 1}`
+        : `WIN · LEVEL ${G.mapIndex + 1}`;
       overlayTitle.textContent = hasNext ? "Tutorial Clear!" : "You Win!";
       overlayDesc.textContent = hasNext
         ? "You narrowed the beam and filled the aperture. Ready for Twin Lanes?"
         : "Both apertures filled simultaneously. Nicely done!";
-      overlayTime.textContent = formatTime(G.elapsed);
+      overlayTime.textContent = `${formatTime(G.elapsed)}  ·  Best ${getBestTimeLabel(G.mapIndex)}`;
       overlayStats.hidden = false;
       overlayActions.append(
         makeButton("Restart", "btn-secondary", startGame),
@@ -1071,7 +1114,7 @@
       overlayEyebrow.textContent = `LOST · LEVEL ${G.mapIndex + 1}`;
       overlayTitle.textContent = "Game Over";
       overlayDesc.textContent = "Corruption reached 100%. Restart or try the next level.";
-      overlayTime.textContent = formatTime(G.elapsed);
+      overlayTime.textContent = `${formatTime(G.elapsed)}  ·  Best ${getBestTimeLabel(G.mapIndex)}`;
       overlayStats.hidden = false;
       overlayActions.append(
         makeButton("Restart", "btn-primary", startGame),
@@ -1093,6 +1136,7 @@
     const prevState = G.state;
     G.state = nextState;
     if (nextState === STATES.WIN && prevState !== STATES.WIN) {
+      G.isNewBest = saveBestTime(G.mapIndex, G.elapsed);
       playWinTune();
     } else if (nextState === STATES.LOST && prevState !== STATES.LOST) {
       playLoseTune();
@@ -1123,6 +1167,7 @@
     G.splashes = [];
     G.filledApertures = 0;
     G.totalApertures = 0;
+    G.isNewBest = false;
     updateBeams();
     G.lastAction = "Ready";
     G.history = [];
