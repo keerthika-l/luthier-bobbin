@@ -418,10 +418,14 @@
 
   function pushUndo() {
     const sealLevels = [];
+    const conveyors = [];
     for (let r = 0; r < GRID_ROWS; r += 1) {
       for (let c = 0; c < GRID_COLS; c += 1) {
-        if (G.grid[r][c].type === "seal") {
-          sealLevels.push({ r, c, level: G.grid[r][c].level });
+        const cell = G.grid[r][c];
+        if (cell.type === "seal") {
+          sealLevels.push({ r, c, level: cell.level });
+        } else if (cell.type === "conveyor") {
+          conveyors.push({ r, c, dir: cell.dir });
         }
       }
     }
@@ -432,6 +436,7 @@
       reversals: G.reversals,
       activations: G.activations,
       sealLevels,
+      conveyors,
     });
     if (G.history.length > MAX_UNDO) {
       G.history.shift();
@@ -467,12 +472,72 @@
     return true;
   }
 
+  function flipConveyorDir(dir) {
+    if (dir === ">") return "<";
+    if (dir === "<") return ">";
+    if (dir === "^") return "v";
+    if (dir === "v") return "^";
+    return dir;
+  }
+
+  function flipAdjacentConveyors(row, col) {
+    let flipped = 0;
+    const dirs = [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ];
+    for (const [dr, dc] of dirs) {
+      const nr = row + dr;
+      const nc = col + dc;
+      if (nr < 0 || nr >= GRID_ROWS || nc < 0 || nc >= GRID_COLS) continue;
+      const neighbor = G.grid[nr][nc];
+      if (neighbor.type === "conveyor" && neighbor.dir) {
+        neighbor.dir = flipConveyorDir(neighbor.dir);
+        flipped += 1;
+      }
+    }
+    return flipped;
+  }
+
+  function findSealCellByIndex(sealNumber) {
+    let count = 0;
+    let firstSeal = null;
+    for (let r = 0; r < GRID_ROWS; r += 1) {
+      for (let c = 0; c < GRID_COLS; c += 1) {
+        const cell = G.grid[r][c];
+        if (cell.type !== "seal") continue;
+        count += 1;
+        if (!firstSeal) firstSeal = cell;
+        if (count === sealNumber) return cell;
+      }
+    }
+    return firstSeal;
+  }
+
+  function recordSealActivation(sealCell, label) {
+    G.activePulse = 1;
+    G.activations += 1;
+    if (G.activations % REVERSALS === 0 && sealCell) {
+      const flipped = flipAdjacentConveyors(sealCell.row, sealCell.col);
+      G.reversals = REVERSALS;
+      G.lastAction =
+        flipped > 0
+          ? `${label} · #${G.activations} flipped ${flipped} conveyor${flipped > 1 ? "s" : ""}`
+          : `${label} · #${G.activations} (no adjacent conveyor)`;
+    } else {
+      G.reversals = REVERSALS - (G.activations % REVERSALS);
+      G.lastAction = `${label} · #${G.activations}`;
+    }
+  }
+
   function activate() {
     if (!spendEnergy(SEAL_ENERGY_COST)) return;
     pushUndo();
-    G.activePulse = 1;
-    G.activations += 1;
-    G.lastAction = `Activated Seal ${G.selectedSeal} (-${SEAL_ENERGY_COST})`;
+    const sealCell = findSealCellByIndex(G.selectedSeal);
+    recordSealActivation(sealCell, `Activated Seal ${G.selectedSeal}`);
+    updateBeams();
   }
 
   function undo() {
@@ -492,8 +557,15 @@
           G.grid[s.r][s.c].level = s.level;
         }
       }
-      updateBeams();
     }
+    if (prev.conveyors) {
+      for (const cv of prev.conveyors) {
+        if (G.grid[cv.r] && G.grid[cv.r][cv.c] && G.grid[cv.r][cv.c].type === "conveyor") {
+          G.grid[cv.r][cv.c].dir = cv.dir;
+        }
+      }
+    }
+    updateBeams();
     G.lastAction = `Undid (${G.history.length} left)`;
   }
 
@@ -1658,7 +1730,7 @@
         if (!spendEnergy(SEAL_ENERGY_COST)) return;
         pushUndo();
         cell.level = (cell.level % 5) + 1;
-        G.lastAction = `Seal narrowed to L${cell.level} (-${SEAL_ENERGY_COST})`;
+        recordSealActivation(cell, `Seal L${cell.level}`);
         updateBeams();
         return;
       }
