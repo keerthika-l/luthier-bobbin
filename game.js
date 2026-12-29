@@ -595,6 +595,10 @@
     nextBoltId: 1,
     corruption: 0,
     boltsCleared: 0,
+    shakeTime: 0,
+    shakeDuration: 0.32,
+    shakeIntensity: 0,
+    splashes: [],
     lastAction: "Ready",
     history: [],
     mouse: {
@@ -743,12 +747,58 @@
     return firstSeal;
   }
 
+  function triggerShake(duration, intensity) {
+    G.shakeDuration = Math.max(0.05, duration);
+    G.shakeTime = G.shakeDuration;
+    G.shakeIntensity = intensity;
+  }
+
+  function spawnInkSplash(row, col) {
+    const cx = GRID.x + col * TILE + TILE / 2;
+    const cy = GRID.y + row * TILE + TILE / 2;
+    const count = 18;
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const speed = 55 + Math.random() * 115;
+      G.splashes.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 2.5 + Math.random() * 4.5,
+        age: 0,
+        life: 0.55 + Math.random() * 0.4,
+        gold: i % 3 === 0,
+      });
+    }
+  }
+
+  function updateSplashes(dt) {
+    if (!G.splashes.length) return;
+    const alive = [];
+    for (const p of G.splashes) {
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      // Light drag so ink splatters quickly and settles
+      const drag = Math.pow(0.18, dt);
+      p.vx *= drag;
+      p.vy *= drag;
+      alive.push(p);
+    }
+    G.splashes = alive;
+  }
+
   function recordSealActivation(sealCell, label) {
     G.activePulse = 1;
     G.activations += 1;
     if (G.activations % REVERSALS === 0 && sealCell) {
       const flipped = flipAdjacentConveyors(sealCell.row, sealCell.col);
       G.reversals = REVERSALS;
+      if (flipped > 0) {
+        triggerShake(0.32, 8);
+      }
       G.lastAction =
         flipped > 0
           ? `${label} · #${G.activations} flipped ${flipped} conveyor${flipped > 1 ? "s" : ""}`
@@ -946,6 +996,9 @@
     G.inkSpawnTimer = 1.5;
     G.corruption = 0;
     G.boltsCleared = 0;
+    G.shakeTime = 0;
+    G.shakeIntensity = 0;
+    G.splashes = [];
     G.filledApertures = 0;
     G.totalApertures = 0;
     updateBeams();
@@ -961,6 +1014,11 @@
 
   function update(dt) {
     // Subtle background motion on menu; active gameplay timer only in PLAYING.
+    if (G.shakeTime > 0) {
+      G.shakeTime = Math.max(0, G.shakeTime - dt);
+    }
+    updateSplashes(dt);
+
     if (G.state === STATES.MENU) {
       G.ambientTime += dt;
       updateBeams();
@@ -997,9 +1055,13 @@
             continue;
           }
           if (cell.narrowHit) {
+            const wasFilled = cell.filled;
             cell.fill = Math.min(1, (cell.fill || 0) + dt / APERTURE_FILL_SECONDS);
             if (cell.fill >= 1) {
               cell.filled = true;
+              if (!wasFilled) {
+                spawnInkSplash(cell.row, cell.col);
+              }
               filledCount += 1;
               if (!simultaneous) {
                 G.lastAction = `Aperture filled (${filledCount}/${totalAp})`;
@@ -2159,6 +2221,22 @@
     ctx.restore();
   }
 
+  function drawSplashes() {
+    if (!G.splashes || G.splashes.length === 0) return;
+
+    ctx.save();
+    for (const p of G.splashes) {
+      const t = p.age / p.life;
+      const alpha = Math.max(0, 1 - t);
+      ctx.globalAlpha = alpha * (p.gold ? 0.92 : 0.85);
+      ctx.fillStyle = p.gold ? "#f4cf6a" : "#1b1410";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0.8, p.r * (1 - t * 0.4)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function render() {
     const bg = ctx.createRadialGradient(
       WIDTH / 2,
@@ -2174,15 +2252,27 @@
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     drawGrid();
+
+    ctx.save();
+    if (G.shakeTime > 0 && G.shakeIntensity > 0) {
+      const power = (G.shakeTime / G.shakeDuration) * G.shakeIntensity;
+      const ox = (Math.random() * 2 - 1) * power;
+      const oy = (Math.random() * 2 - 1) * power;
+      ctx.translate(ox, oy);
+    }
+
     drawParchmentPage();
     drawVineDrawings();
     drawFancyInitial();
     drawGridMap();
     drawInkBolts();
+    drawSplashes();
     drawTipBanner();
     drawSealDock();
     drawHud();
     drawMouseReticle();
+
+    ctx.restore();
   }
 
   function loop(timestamp) {
