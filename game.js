@@ -16,8 +16,36 @@
     width: 68,
     height: 44,
     gap: 10,
-    y: HEIGHT - 62,
+    y: HEIGHT - 84,
   });
+
+  const PAGE = Object.freeze({
+    x: 42,
+    y: 26,
+    w: WIDTH - 84,
+    h: HEIGHT - 52,
+    radius: 6,
+  });
+
+  // Deterministic paper fiber specks so texture never flickers between frames
+  const PAPER_SPECKS = (() => {
+    const specks = [];
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 240; i += 1) {
+      specks.push({
+        x: PAGE.x + rand() * PAGE.w,
+        y: PAGE.y + rand() * PAGE.h,
+        r: 0.6 + rand() * 1.4,
+        alpha: 0.03 + rand() * 0.06,
+        warm: rand() > 0.45,
+      });
+    }
+    return specks;
+  })();
 
   const STATES = Object.freeze({
     MENU: "menu",
@@ -288,11 +316,290 @@
     ctx.stroke();
   }
 
+  function makeGoldGradient(x0, y0, x1, y1) {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, "#a87922");
+    g.addColorStop(0.28, "#f0d37e");
+    g.addColorStop(0.5, "#c89532");
+    g.addColorStop(0.75, "#f7e3a3");
+    g.addColorStop(1, "#9a6c1d");
+    return g;
+  }
+
+  function drawParchmentPage() {
+    const { x, y, w, h, radius } = PAGE;
+
+    ctx.save();
+
+    // Soft outer shadow separating the page from the dark backdrop
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+
+    const vellum = ctx.createRadialGradient(
+      WIDTH / 2,
+      HEIGHT / 2 - 20,
+      80,
+      WIDTH / 2,
+      HEIGHT / 2,
+      w * 0.62
+    );
+    vellum.addColorStop(0, "#fbf3e0");
+    vellum.addColorStop(0.62, "#f0e1be");
+    vellum.addColorStop(1, "#dcc391");
+
+    ctx.fillStyle = vellum;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.fill();
+
+    // Reset shadow for inner details
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    // Subtle aged edge vignette clipped to the page
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.clip();
+
+    const edge = ctx.createRadialGradient(
+      WIDTH / 2,
+      HEIGHT / 2,
+      w * 0.25,
+      WIDTH / 2,
+      HEIGHT / 2,
+      w * 0.65
+    );
+    edge.addColorStop(0, "rgba(130, 88, 36, 0)");
+    edge.addColorStop(1, "rgba(120, 78, 28, 0.22)");
+    ctx.fillStyle = edge;
+    ctx.fillRect(x, y, w, h);
+
+    // Light deterministic paper grain
+    for (const s of PAPER_SPECKS) {
+      ctx.fillStyle = s.warm
+        ? `rgba(135, 92, 42, ${s.alpha})`
+        : `rgba(255, 250, 236, ${s.alpha + 0.03})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Very faint manuscript ruling lines
+    ctx.strokeStyle = "rgba(148, 108, 56, 0.12)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let ly = y + 92; ly < y + h - 98; ly += 28) {
+      ctx.moveTo(x + 42, ly + 0.5);
+      ctx.lineTo(x + w - 42, ly + 0.5);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Ornate double gold border
+    const gold = makeGoldGradient(x, y, x + w, y + h);
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y + 6, w - 12, h - 12, 4);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(138, 97, 28, 0.55)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.roundRect(x + 15, y + 15, w - 30, h - 30, 3);
+    ctx.stroke();
+
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x + 20, y + 20, w - 40, h - 40, 2);
+    ctx.stroke();
+
+    // Corner diamond rosettes
+    const corners = [
+      [x + 13, y + 13],
+      [x + w - 13, y + 13],
+      [x + 13, y + h - 13],
+      [x + w - 13, y + h - 13],
+    ];
+    for (const [cx, cy] of corners) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#f4dc91";
+      ctx.strokeStyle = "#8f651d";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.strokeRect(-6, -6, 12, 12);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawVineLeaf(x, y, angle, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(size * 0.55, -size * 0.45, size, 0);
+    ctx.quadraticCurveTo(size * 0.55, size * 0.45, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCornerVine(originX, originY, flipX, flipY) {
+    ctx.save();
+    ctx.translate(originX, originY);
+    ctx.scale(flipX, flipY);
+
+    ctx.strokeStyle = "rgba(118, 96, 52, 0.34)";
+    ctx.fillStyle = "rgba(138, 122, 68, 0.16)";
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = "round";
+
+    // Horizontal trailing stem
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.bezierCurveTo(42, 2, 74, 24, 128, 12);
+    ctx.bezierCurveTo(164, 4, 192, 18, 224, 10);
+    ctx.stroke();
+
+    // Vertical trailing stem
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.bezierCurveTo(2, 38, 22, 68, 11, 116);
+    ctx.bezierCurveTo(4, 146, 18, 168, 12, 196);
+    ctx.stroke();
+
+    // Small curl tendrils
+    ctx.beginPath();
+    ctx.arc(128, 12, 7, Math.PI * 0.9, Math.PI * 2.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(11, 116, 6.5, -Math.PI * 0.1, Math.PI * 1.55);
+    ctx.stroke();
+
+    // Delicate leaves along both stems
+    drawVineLeaf(38, 7, -0.45, 11);
+    drawVineLeaf(68, 14, 0.65, 12);
+    drawVineLeaf(102, 16, -0.5, 10);
+    drawVineLeaf(158, 9, 0.4, 11);
+    drawVineLeaf(194, 13, -0.35, 9);
+
+    drawVineLeaf(9, 34, 1.1, 11);
+    drawVineLeaf(15, 66, 0.15, 12);
+    drawVineLeaf(14, 96, 1.35, 10);
+    drawVineLeaf(10, 148, 0.35, 10);
+    drawVineLeaf(15, 174, 1.2, 8.5);
+
+    // Subtle blossom dots
+    ctx.fillStyle = "rgba(186, 138, 46, 0.36)";
+    for (const [bx, by] of [
+      [14, 14],
+      [88, 19],
+      [212, 12],
+      [18, 84],
+      [13, 186],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawVineDrawings() {
+    const pad = 28;
+    drawCornerVine(PAGE.x + pad, PAGE.y + pad, 1, 1);
+    drawCornerVine(PAGE.x + PAGE.w - pad, PAGE.y + pad, -1, 1);
+    drawCornerVine(PAGE.x + pad, PAGE.y + PAGE.h - pad, 1, -1);
+    drawCornerVine(PAGE.x + PAGE.w - pad, PAGE.y + PAGE.h - pad, -1, -1);
+  }
+
+  function drawFancyInitial() {
+    const bx = PAGE.x + 56;
+    const by = PAGE.y + 84;
+    const size = 96;
+
+    ctx.save();
+
+    // Illuminated box backing
+    const boxGrad = ctx.createLinearGradient(bx, by, bx + size, by + size);
+    boxGrad.addColorStop(0, "rgba(196, 148, 52, 0.22)");
+    boxGrad.addColorStop(1, "rgba(130, 88, 32, 0.14)");
+    ctx.fillStyle = boxGrad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, size, size, 6);
+    ctx.fill();
+
+    // Box gold double border
+    ctx.strokeStyle = makeGoldGradient(bx, by, bx + size, by + size);
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(122, 82, 24, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx + 6, by + 6, size - 12, size - 12, 3);
+    ctx.stroke();
+
+    // Subtle filigree cross-flourish inside the box
+    ctx.strokeStyle = "rgba(148, 106, 40, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(bx + size / 2, by + size / 2, 31, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Big fancy illuminated serif "L"
+    ctx.font = '700 72px Georgia, "Times New Roman", serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // Drop shadow
+    ctx.fillStyle = "rgba(74, 48, 18, 0.28)";
+    ctx.fillText("L", bx + size / 2 + 2.5, by + size / 2 + 5.5);
+
+    // Rich gold-leaf fill with dark sepia outline
+    ctx.fillStyle = makeGoldGradient(bx + 18, by + 12, bx + size - 18, by + size - 12);
+    ctx.fillText("L", bx + size / 2, by + size / 2 + 3);
+    ctx.strokeStyle = "#6e4b16";
+    ctx.lineWidth = 1.6;
+    ctx.strokeText("L", bx + size / 2, by + size / 2 + 3);
+
+    // Small decorative flourish under the initial
+    ctx.strokeStyle = "rgba(122, 82, 24, 0.48)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(bx + 14, by + size - 12);
+    ctx.quadraticCurveTo(bx + size / 2, by + size - 4, bx + size - 14, by + size - 12);
+    ctx.stroke();
+
+    // Quiet illuminated folio caption next to the drop cap
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(88, 60, 28, 0.72)";
+    ctx.font = 'italic 600 18px Georgia, "Times New Roman", serif';
+    ctx.fillText("uthier", bx + size + 12, by + 12);
+    ctx.fillStyle = "rgba(104, 72, 34, 0.55)";
+    ctx.font = 'italic 13px Georgia, "Times New Roman", serif';
+    ctx.fillText("bobbin folio", bx + size + 14, by + 37);
+
+    ctx.restore();
+  }
+
   function drawCenterVisual() {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2 - 18;
+    const cx = WIDTH / 2 + 12;
+    const cy = HEIGHT / 2 - 4;
     const t = G.ambientTime;
-    const radius = 38 + (G.aperture / NARROW_MAX) * 70;
+    const radius = 34 + (G.aperture / NARROW_MAX) * 62;
     const pulse = G.activePulse;
 
     ctx.save();
@@ -300,18 +607,18 @@
 
     // Activation pulse wave
     if (pulse > 0) {
-      ctx.strokeStyle = `rgba(229, 184, 105, ${pulse * 0.7})`;
+      ctx.strokeStyle = `rgba(182, 128, 30, ${pulse * 0.75})`;
       ctx.lineWidth = 4 * pulse;
       ctx.beginPath();
-      ctx.arc(0, 0, radius + (1 - pulse) * 58, 0, Math.PI * 2);
+      ctx.arc(0, 0, radius + (1 - pulse) * 52, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     // Outer ring reflects Q/E narrow aperture
     ctx.strokeStyle =
       G.state === STATES.PLAYING
-        ? "rgba(92, 214, 154, 0.35)"
-        : "rgba(229, 184, 105, 0.16)";
+        ? "rgba(44, 114, 74, 0.5)"
+        : "rgba(138, 96, 30, 0.35)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -321,7 +628,7 @@
     const angle = t * 1.4;
     const orbX = Math.cos(angle) * radius;
     const orbY = Math.sin(angle) * radius;
-    ctx.fillStyle = G.state === STATES.PLAYING ? "#5cd69a" : "#e5b869";
+    ctx.fillStyle = G.state === STATES.PLAYING ? "#2c7a4d" : "#b88424";
     ctx.beginPath();
     ctx.arc(orbX, orbY, 6, 0, Math.PI * 2);
     ctx.fill();
@@ -329,27 +636,27 @@
     // Rotating bobbin-like center mark
     ctx.rotate(t * 0.5);
     ctx.strokeStyle =
-      pulse > 0 ? "#e5b869" : "rgba(238, 241, 246, 0.38)";
+      pulse > 0 ? "#b88424" : "rgba(82, 56, 26, 0.45)";
     ctx.lineWidth = 2;
-    ctx.strokeRect(-24, -24, 48, 48);
+    ctx.strokeRect(-22, -22, 44, 44);
 
     ctx.fillStyle =
-      pulse > 0 ? "rgba(229, 184, 105, 0.35)" : "rgba(238, 241, 246, 0.12)";
+      pulse > 0 ? "rgba(218, 170, 68, 0.35)" : "rgba(120, 84, 34, 0.14)";
     ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.arc(0, 0, 11, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
 
     // Selected seal label centered under the ring
     ctx.save();
-    ctx.fillStyle = "rgba(205, 213, 225, 0.85)";
+    ctx.fillStyle = "rgba(68, 46, 22, 0.85)";
     ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "center";
     ctx.fillText(
       `SEAL ${G.selectedSeal}  ·  GAP ${G.aperture}  ·  ${G.lastAction.toUpperCase()}`,
       cx,
-      cy + radius + 28
+      cy + radius + 24
     );
     ctx.restore();
   }
@@ -368,30 +675,30 @@
         G.mouse.y <= r.y + r.h;
 
       ctx.fillStyle = selected
-        ? "rgba(229, 184, 105, 0.22)"
+        ? "rgba(202, 148, 42, 0.28)"
         : hovered
-          ? "rgba(255, 255, 255, 0.08)"
-          : "rgba(11, 13, 18, 0.72)";
+          ? "rgba(130, 88, 32, 0.16)"
+          : "rgba(92, 64, 28, 0.1)";
       ctx.strokeStyle = selected
-        ? "#e5b869"
+        ? "#9c6d1b"
         : hovered
-          ? "rgba(255, 255, 255, 0.28)"
-          : "rgba(255, 255, 255, 0.1)";
-      ctx.lineWidth = selected ? 2 : 1;
+          ? "rgba(110, 74, 26, 0.58)"
+          : "rgba(120, 84, 34, 0.32)";
+      ctx.lineWidth = selected ? 2.2 : 1;
 
       ctx.beginPath();
       ctx.roundRect(r.x, r.y, r.w, r.h, 8);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = selected ? "#f5d79b" : "#cbd5e1";
+      ctx.fillStyle = selected ? "#4a300b" : "#5e411d";
       ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`[${sealNumber}]`, r.x + r.w / 2, r.y + 15);
 
-      ctx.fillStyle = selected ? "#eef1f6" : "#8892a4";
-      ctx.font = '500 10px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillStyle = selected ? "#5b3b0f" : "#7c5a2c";
+      ctx.font = '600 10px system-ui, -apple-system, "Segoe UI", sans-serif';
       ctx.fillText(`SEAL ${sealNumber}`, r.x + r.w / 2, r.y + 31);
     }
     ctx.restore();
@@ -404,8 +711,8 @@
     ctx.save();
     ctx.translate(G.mouse.x, G.mouse.y);
     ctx.strokeStyle = G.mouse.down
-      ? "rgba(229, 184, 105, 0.9)"
-      : "rgba(238, 241, 246, 0.35)";
+      ? "rgba(156, 109, 27, 0.95)"
+      : "rgba(74, 48, 22, 0.5)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, G.mouse.down ? 8 : 11, 0, Math.PI * 2);
@@ -422,13 +729,13 @@
 
   function drawHud() {
     ctx.save();
-    ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
+    ctx.strokeStyle = "rgba(218, 174, 78, 0.48)";
     ctx.lineWidth = 1;
 
     // Top-left status badge
     ctx.beginPath();
-    ctx.roundRect(18, 16, 178, 34, 8);
+    ctx.roundRect(76, 56, 178, 32, 7);
     ctx.fill();
     ctx.stroke();
 
@@ -445,43 +752,43 @@
 
     ctx.fillStyle = dotColor;
     ctx.beginPath();
-    ctx.arc(34, 33, 5, 0, Math.PI * 2);
+    ctx.arc(92, 72, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#eef1f6";
-    ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillStyle = "#f7eedb";
+    ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.textBaseline = "middle";
-    ctx.fillText(`STATUS: ${G.state.toUpperCase()}`, 48, 33.5);
+    ctx.fillText(`STATUS: ${G.state.toUpperCase()}`, 106, 72.5);
 
     // Top-center tuning stats from G
-    ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
+    ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
     ctx.beginPath();
-    ctx.roundRect(WIDTH / 2 - 170, 16, 340, 34, 8);
+    ctx.roundRect(WIDTH / 2 - 166, 56, 332, 32, 7);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "#cdd5e1";
-    ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = "#f3e3bd";
+    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "center";
     ctx.fillText(
       `ENERGY ${Math.round(G.energy)}  |  INK ${G.inkSpeed}  |  REV ${G.reversals}`,
       WIDTH / 2,
-      33.5
+      72.5
     );
 
     // Top-right metrics (time & FPS)
-    ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
+    ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
     ctx.beginPath();
-    ctx.roundRect(WIDTH - 196, 16, 178, 34, 8);
+    ctx.roundRect(WIDTH - 254, 56, 178, 32, 7);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "#cdd5e1";
+    ctx.fillStyle = "#f3e3bd";
     ctx.textAlign = "right";
     ctx.fillText(
       `${formatTime(G.elapsed)}  |  ${String(G.fps).padStart(2, " ")} FPS`,
-      WIDTH - 32,
-      33.5
+      WIDTH - 90,
+      72.5
     );
 
     ctx.restore();
@@ -502,6 +809,9 @@
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     drawGrid();
+    drawParchmentPage();
+    drawVineDrawings();
+    drawFancyInitial();
     drawCenterVisual();
     drawSealDock();
     drawHud();
