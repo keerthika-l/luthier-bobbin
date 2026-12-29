@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Luthier Bobbin</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <div class="canvas-frame">
+        <canvas id="game-canvas" width="960" height="540" aria-label="Luthier Bobbin game canvas">
+          Your browser does not support the HTML5 canvas element.
+        </canvas>
+
+        <div id="overlay" class="overlay" aria-live="polite">
+          <div class="overlay-card" id="overlay-card">
+            <p class="eyebrow" id="overlay-eyebrow">LUTHIER BOBBIN</p>
+            <h1 id="overlay-title">Ready to Play</h1>
+            <p class="overlay-desc" id="overlay-desc">
+              960 × 540 game loop shell with menu, playing, paused, win, and lost states.
+            </p>
+            <div class="overlay-stats" id="overlay-stats" hidden>
+              <span>Time: <strong id="overlay-time">00:00</strong></span>
+            </div>
+            <div class="overlay-actions" id="overlay-actions"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="status-bar" aria-label="Game status">
+        <div class="status-group" role="group" aria-label="Game state indicator">
+          <button type="button" class="status-pill" data-state="menu">menu</button>
+          <button type="button" class="status-pill" data-state="playing">playing</button>
+          <button type="button" class="status-pill" data-state="paused">paused</button>
+          <button type="button" class="status-pill" data-state="win">win</button>
+          <button type="button" class="status-pill" data-state="lost">lost</button>
+        </div>
+        <p class="controls-hint">
+          <kbd>P</kbd> / <kbd>Esc</kbd> Pause &middot; <kbd>W</kbd> Win &middot; <kbd>L</kbd> Lost &middot; <kbd>R</kbd> Restart
+        </p>
+      </footer>
+    </main>
+
+    <script src="game.js"></script>
+  </body>
+</html>
