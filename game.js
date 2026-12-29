@@ -11,6 +11,8 @@
   const NARROW_MIN = 28;
   const NARROW_MAX = 100;
   const MAX_UNDO = 32;
+  const APERTURE_FILL_SECONDS = 2;
+  const NARROW_BEAM_THRESHOLD = 0.4;
 
   const SEAL_SLOT = Object.freeze({
     width: 68,
@@ -132,7 +134,7 @@
           sealIdx += 1;
           row.push({ type: "seal", dir: null, row: r, col: c, lit: false, level });
         } else if (ch === "A") {
-          row.push({ type: "aperture", dir: null, row: r, col: c, lit: false, level: 0 });
+          row.push({ type: "aperture", dir: null, row: r, col: c, lit: false, level: 0, fill: 0, filled: false, narrowHit: false });
         } else if (ch === ">" || ch === "<" || ch === "^" || ch === "v") {
           row.push({ type: "conveyor", dir: ch, row: r, col: c, lit: false, level: 0 });
         } else {
@@ -176,11 +178,12 @@
     let litSeals = 0;
     const beams = [];
 
-    // Clear previous frame's lit flag
+    // Clear previous frame's lit/narrowHit flags
     for (let r = 0; r < GRID_ROWS; r += 1) {
       for (let c = 0; c < GRID_COLS; c += 1) {
         const cell = G.grid[r][c];
         cell.lit = false;
+        cell.narrowHit = false;
         if (cell.type === "seal") {
           totalSeals += 1;
         }
@@ -292,6 +295,10 @@
             spreadSlope *= Math.max(0, 1 - squeeze * 0.96);
             collimated = Math.max(collimated, squeeze);
           } else if (target.type === "aperture") {
+            // Check whether the incoming beam is narrow enough to fill this aperture
+            if (collimated >= NARROW_BEAM_THRESHOLD || curHalf <= TILE * 0.36) {
+              target.narrowHit = true;
+            }
             const apSqueeze = 1 - apertureRatio * 0.65;
             spreadSlope *= Math.max(0.08, 1 - apSqueeze * 0.7);
             curHalf = Math.max(TILE * 0.18, curHalf * (0.65 + apertureRatio * 0.35));
@@ -377,6 +384,8 @@
     beams: [],
     litSeals: 0,
     totalSeals: 0,
+    filledApertures: 0,
+    totalApertures: 0,
     lastAction: "Ready",
     history: [],
     mouse: {
@@ -616,6 +625,31 @@
         G.activePulse = Math.max(0, G.activePulse - dt * 3.2);
       }
       updateBeams();
+      let filledCount = 0;
+      let totalAp = 0;
+      for (let r = 0; r < GRID_ROWS; r += 1) {
+        for (let c = 0; c < GRID_COLS; c += 1) {
+          const cell = G.grid[r][c];
+          if (cell.type !== "aperture") continue;
+          totalAp += 1;
+          if (cell.filled) {
+            filledCount += 1;
+            continue;
+          }
+          if (cell.narrowHit) {
+            cell.fill = Math.min(1, (cell.fill || 0) + dt / APERTURE_FILL_SECONDS);
+            if (cell.fill >= 1) {
+              cell.filled = true;
+              filledCount += 1;
+              G.lastAction = `Aperture filled (${filledCount}/${totalAp})`;
+            }
+          } else if (cell.fill > 0) {
+            cell.fill = Math.max(0, cell.fill - dt * 0.35);
+          }
+        }
+      }
+      G.filledApertures = filledCount;
+      G.totalApertures = totalAp;
     }
   }
 
@@ -1189,19 +1223,23 @@
     ctx.restore();
   }
 
-  function drawAperture(x, y, s) {
+  function drawAperture(x, y, s, cell) {
     const ratio = G.aperture / NARROW_MAX;
     const gap = 3 + ratio * (s * 0.42);
     const gateThickness = (s - gap) / 2;
+    const fill = cell ? (cell.filled ? 1 : cell.fill || 0) : 0;
+    const filled = Boolean(cell && cell.filled);
+    const cx = x + s / 2;
+    const cy = y + s / 2;
 
     ctx.save();
     // Soft frame backdrop
-    ctx.fillStyle = "rgba(44, 114, 74, 0.14)";
+    ctx.fillStyle = filled ? "rgba(229, 184, 105, 0.3)" : "rgba(44, 114, 74, 0.14)";
     ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
 
     // Two opposing brass/jade shutters that narrow with Q/E
-    ctx.fillStyle = "#2f6b4b";
-    ctx.strokeStyle = "#1c432e";
+    ctx.fillStyle = filled ? "#b68829" : "#2f6b4b";
+    ctx.strokeStyle = filled ? "#6e4f12" : "#1c432e";
     ctx.lineWidth = 1.2;
 
     ctx.fillRect(x + 2, y + 2, s - 4, Math.max(2, gateThickness - 2));
@@ -1211,9 +1249,40 @@
     ctx.fillRect(x + 2, bottomY, s - 4, Math.max(2, gateThickness - 2));
     ctx.strokeRect(x + 2, bottomY, s - 4, Math.max(2, gateThickness - 2));
 
+    // Growing fill ring as a narrow beam charges the aperture (0 -> 1 over 2 seconds)
+    if (fill > 0) {
+      const ringR = s * (0.16 + fill * 0.3);
+      ctx.save();
+      if (filled) {
+        const glow = ctx.createRadialGradient(cx, cy, ringR * 0.2, cx, cy, ringR * 1.45);
+        glow.addColorStop(0, "rgba(255, 232, 148, 0.72)");
+        glow.addColorStop(1, "rgba(229, 184, 105, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Faint ring track
+      ctx.strokeStyle = "rgba(255, 240, 190, 0.35)";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Active growing progress arc
+      ctx.strokeStyle = filled ? "#fff2bf" : "#f6d475";
+      ctx.lineWidth = filled ? 3 : 2.6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Gold inner slot highlight
-    ctx.strokeStyle = "rgba(229, 184, 105, 0.85)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = filled ? "#fff0b3" : "rgba(229, 184, 105, 0.85)";
+    ctx.lineWidth = filled ? 1.6 : 1;
     ctx.strokeRect(x + 1.5, y + 1.5, s - 3, s - 3);
     ctx.restore();
   }
@@ -1255,7 +1324,7 @@
         else if (cell.type === "conveyor") drawConveyor(cx, cy, tile, cell.dir);
         else if (cell.type === "emitter") drawEmitter(cx, cy, tile);
         else if (cell.type === "seal") drawSeal(cx, cy, tile, cell.lit, cell.level, r, c);
-        else if (cell.type === "aperture") drawAperture(cx, cy, tile);
+        else if (cell.type === "aperture") drawAperture(cx, cy, tile, cell);
       }
     }
 
