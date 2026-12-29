@@ -4,6 +4,8 @@
   const HEIGHT = 540;
   const MAX_DT = 0.05;
   const ENERGY = 100;
+  const SEAL_ENERGY_COST = 15;
+  const ENERGY_REFILL_PER_SEC = 6;
   const INK_SPEED = 220;
   const REVERSALS = 3;
   const SEAL_COUNT = 6;
@@ -378,6 +380,7 @@
     selectedSeal: 1,
     aperture: NARROW_MAX,
     activePulse: 0,
+    energyWarn: 0,
     activations: 0,
     mapIndex: 0,
     grid: parseTextMap(MAPS[0]),
@@ -454,11 +457,22 @@
     G.lastAction = `${delta < 0 ? "Narrowed" : "Widened"} (${G.aperture})`;
   }
 
+  function spendEnergy(cost) {
+    if (G.energy < cost) {
+      G.energyWarn = 1;
+      G.lastAction = "Low energy";
+      return false;
+    }
+    G.energy = Math.max(0, G.energy - cost);
+    return true;
+  }
+
   function activate() {
+    if (!spendEnergy(SEAL_ENERGY_COST)) return;
     pushUndo();
     G.activePulse = 1;
     G.activations += 1;
-    G.lastAction = `Activated Seal ${G.selectedSeal}`;
+    G.lastAction = `Activated Seal ${G.selectedSeal} (-${SEAL_ENERGY_COST})`;
   }
 
   function undo() {
@@ -601,6 +615,7 @@
     G.selectedSeal = 1;
     G.aperture = NARROW_MAX;
     G.activePulse = 0;
+    G.energyWarn = 0;
     G.activations = 0;
     G.grid = parseTextMap(MAPS[G.mapIndex]);
     updateBeams();
@@ -623,6 +638,12 @@
       G.elapsed += dt;
       if (G.activePulse > 0) {
         G.activePulse = Math.max(0, G.activePulse - dt * 3.2);
+      }
+      if (G.energyWarn > 0) {
+        G.energyWarn = Math.max(0, G.energyWarn - dt * 2.5);
+      }
+      if (G.energy < ENERGY) {
+        G.energy = Math.min(ENERGY, G.energy + ENERGY_REFILL_PER_SEC * dt);
       }
       updateBeams();
       let filledCount = 0;
@@ -1457,19 +1478,72 @@
     ctx.textBaseline = "middle";
     ctx.fillText(`STATUS: ${G.state.toUpperCase()}`, 106, 70.5);
 
-    // Top-center tuning stats from G
+    // Top-center tuning stats & live energy bar from G
+    const barBoxX = WIDTH / 2 - 190;
+    const barBoxW = 380;
     ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
+    ctx.strokeStyle =
+      G.energyWarn > 0
+        ? `rgba(242, 109, 109, ${0.55 + G.energyWarn * 0.45})`
+        : "rgba(218, 174, 78, 0.48)";
+    ctx.lineWidth = G.energyWarn > 0 ? 1.8 : 1;
     ctx.beginPath();
-    ctx.roundRect(WIDTH / 2 - 178, 54, 356, 32, 7);
+    ctx.roundRect(barBoxX, 54, barBoxW, 32, 7);
     ctx.fill();
     ctx.stroke();
 
+    // Energy bar label
+    const energyRatio = Math.max(0, Math.min(1, G.energy / ENERGY));
+    ctx.fillStyle = "#f3e3bd";
+    ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = "left";
+    ctx.fillText("ENERGY", barBoxX + 12, 70.5);
+
+    // Energy bar track
+    const trackX = barBoxX + 60;
+    const trackY = 63;
+    const trackW = 112;
+    const trackH = 14;
+    ctx.fillStyle = "rgba(18, 12, 8, 0.8)";
+    ctx.beginPath();
+    ctx.roundRect(trackX, trackY, trackW, trackH, 4);
+    ctx.fill();
+
+    // Energy bar fill (warm gold, turning crimson when low)
+    if (energyRatio > 0) {
+      const fillGrad = ctx.createLinearGradient(trackX, trackY, trackX + trackW, trackY);
+      if (energyRatio < 0.25) {
+        fillGrad.addColorStop(0, "#b83a32");
+        fillGrad.addColorStop(1, "#f2786d");
+      } else {
+        fillGrad.addColorStop(0, "#c89024");
+        fillGrad.addColorStop(1, "#f7dc84");
+      }
+      ctx.fillStyle = fillGrad;
+      ctx.beginPath();
+      ctx.roundRect(trackX + 1, trackY + 1, Math.max(2, (trackW - 2) * energyRatio), trackH - 2, 3);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = "rgba(218, 174, 78, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(trackX, trackY, trackW, trackH, 4);
+    ctx.stroke();
+
+    // Numeric energy value centered inside the bar
+    ctx.fillStyle = energyRatio > 0.55 ? "#2e1f09" : "#fdf3d9";
+    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(G.energy)}/${ENERGY}`, trackX + trackW / 2, 70.5);
+
+    // Right side stats inside center pill
     ctx.fillStyle = "#f3e3bd";
     ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textAlign = "center";
+    ctx.textAlign = "right";
     ctx.fillText(
-      `ENERGY ${Math.round(G.energy)}  |  INK ${G.inkSpeed}  |  REV ${G.reversals}  |  SEALS ${G.litSeals}/${G.totalSeals}`,
-      WIDTH / 2,
+      `INK ${G.inkSpeed}  |  REV ${G.reversals}  |  SEALS ${G.litSeals}/${G.totalSeals}`,
+      barBoxX + barBoxW - 12,
       70.5
     );
 
@@ -1581,9 +1655,10 @@
       const row = Math.floor((pos.y - GRID.y) / TILE);
       const cell = G.grid[row][col];
       if (cell.type === "seal") {
+        if (!spendEnergy(SEAL_ENERGY_COST)) return;
         pushUndo();
         cell.level = (cell.level % 5) + 1;
-        G.lastAction = `Seal narrowed to L${cell.level}`;
+        G.lastAction = `Seal narrowed to L${cell.level} (-${SEAL_ENERGY_COST})`;
         updateBeams();
         return;
       }
