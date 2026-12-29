@@ -1811,17 +1811,46 @@
   }
 
   function drawHud() {
-    ctx.save();
-    ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
-    ctx.strokeStyle = "rgba(218, 174, 78, 0.48)";
-    ctx.lineWidth = 1;
+    const level = getCurrentLevel();
+    const maxEnergy = getLevelMaxEnergy();
+    const energyRatio = Math.max(0, Math.min(1, G.energy / maxEnergy));
+    const corrRatio = Math.max(0, Math.min(1, G.corruption / CORRUPTION_MAX));
+    const cycleCount = G.activations % REVERSALS; // 0, 1, 2 (next = 3rd flip)
 
-    // Top-left status badge
+    const barX = PAGE.x + 28;
+    const barY = 50;
+    const barW = PAGE.w - 56;
+    const barH = 36;
+    const cy = barY + barH / 2;
+
+    ctx.save();
+
+    // Unified dark espresso & gold top bar
+    ctx.fillStyle = "rgba(34, 24, 14, 0.9)";
+    ctx.strokeStyle =
+      G.energyWarn > 0
+        ? `rgba(242, 109, 109, ${0.55 + G.energyWarn * 0.45})`
+        : corrRatio >= 0.75
+          ? "rgba(242, 109, 109, 0.85)"
+          : "rgba(218, 174, 78, 0.58)";
+    ctx.lineWidth = G.energyWarn > 0 || corrRatio >= 0.75 ? 1.8 : 1.2;
     ctx.beginPath();
-    ctx.roundRect(76, 54, 178, 32, 7);
+    ctx.roundRect(barX, barY, barW, barH, 8);
     ctx.fill();
     ctx.stroke();
 
+    const drawSep = (sx) => {
+      ctx.strokeStyle = "rgba(218, 174, 78, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(sx, barY + 8);
+      ctx.lineTo(sx, barY + barH - 8);
+      ctx.stroke();
+    };
+
+    ctx.textBaseline = "middle";
+
+    // 1. LEVEL (with status dot)
     const dotColor =
       G.state === STATES.PLAYING
         ? "#5cd69a"
@@ -1835,98 +1864,153 @@
 
     ctx.fillStyle = dotColor;
     ctx.beginPath();
-    ctx.arc(92, 70, 5, 0, Math.PI * 2);
+    ctx.arc(barX + 18, cy, 4.5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#f7eedb";
-    ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.textBaseline = "middle";
-    ctx.fillText(`STATUS: ${G.state.toUpperCase()}`, 106, 70.5);
-
-    // Top-center tuning stats & live energy bar from G
-    const barBoxX = WIDTH / 2 - 190;
-    const barBoxW = 380;
-    ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
-    ctx.strokeStyle =
-      G.energyWarn > 0
-        ? `rgba(242, 109, 109, ${0.55 + G.energyWarn * 0.45})`
-        : "rgba(218, 174, 78, 0.48)";
-    ctx.lineWidth = G.energyWarn > 0 ? 1.8 : 1;
-    ctx.beginPath();
-    ctx.roundRect(barBoxX, 54, barBoxW, 32, 7);
-    ctx.fill();
-    ctx.stroke();
-
-    // Energy bar label
-    const maxEnergy = getLevelMaxEnergy();
-    const energyRatio = Math.max(0, Math.min(1, G.energy / maxEnergy));
-    ctx.fillStyle = "#f3e3bd";
-    ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "left";
-    ctx.fillText("ENERGY", barBoxX + 12, 70.5);
+    ctx.fillText(`LV ${G.mapIndex + 1}/${LEVELS.length}`, barX + 30, cy + 0.5);
 
-    // Energy bar track
-    const trackX = barBoxX + 60;
-    const trackY = 63;
-    const trackW = 112;
-    const trackH = 14;
-    ctx.fillStyle = "rgba(18, 12, 8, 0.8)";
+    ctx.fillStyle = "rgba(243, 227, 189, 0.7)";
+    ctx.font = '600 10px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText(level.name.toUpperCase(), barX + 78, cy + 0.5);
+
+    drawSep(barX + 168);
+
+    // 2. TIME
+    ctx.fillStyle = "rgba(243, 227, 189, 0.65)";
+    ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText("TIME", barX + 182, cy + 0.5);
+    ctx.fillStyle = "#f7eedb";
+    ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(formatTime(G.elapsed), barX + 214, cy + 0.5);
+
+    drawSep(barX + 266);
+
+    // 3. ENERGY bar
+    ctx.fillStyle = "rgba(243, 227, 189, 0.72)";
+    ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText("ENERGY", barX + 280, cy + 0.5);
+
+    const eX = barX + 324;
+    const eY = cy - 7;
+    const eW = 104;
+    const eH = 14;
+    ctx.fillStyle = "rgba(16, 11, 7, 0.85)";
     ctx.beginPath();
-    ctx.roundRect(trackX, trackY, trackW, trackH, 4);
+    ctx.roundRect(eX, eY, eW, eH, 4);
     ctx.fill();
 
-    // Energy bar fill (warm gold, turning crimson when low)
     if (energyRatio > 0) {
-      const fillGrad = ctx.createLinearGradient(trackX, trackY, trackX + trackW, trackY);
+      const eGrad = ctx.createLinearGradient(eX, eY, eX + eW, eY);
       if (energyRatio < 0.25) {
-        fillGrad.addColorStop(0, "#b83a32");
-        fillGrad.addColorStop(1, "#f2786d");
+        eGrad.addColorStop(0, "#b83a32");
+        eGrad.addColorStop(1, "#f2786d");
       } else {
-        fillGrad.addColorStop(0, "#c89024");
-        fillGrad.addColorStop(1, "#f7dc84");
+        eGrad.addColorStop(0, "#c89024");
+        eGrad.addColorStop(1, "#f7dc84");
       }
-      ctx.fillStyle = fillGrad;
+      ctx.fillStyle = eGrad;
       ctx.beginPath();
-      ctx.roundRect(trackX + 1, trackY + 1, Math.max(2, (trackW - 2) * energyRatio), trackH - 2, 3);
+      ctx.roundRect(eX + 1, eY + 1, Math.max(2, (eW - 2) * energyRatio), eH - 2, 3);
       ctx.fill();
     }
-
     ctx.strokeStyle = "rgba(218, 174, 78, 0.45)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(trackX, trackY, trackW, trackH, 4);
+    ctx.roundRect(eX, eY, eW, eH, 4);
     ctx.stroke();
 
-    // Numeric energy value centered inside the bar
     ctx.fillStyle = energyRatio > 0.55 ? "#2e1f09" : "#fdf3d9";
-    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "center";
-    ctx.fillText(`${Math.round(G.energy)}/${maxEnergy}`, trackX + trackW / 2, 70.5);
+    ctx.fillText(`${Math.round(G.energy)}/${maxEnergy}`, eX + eW / 2, cy + 0.5);
 
-    // Right side stats inside center pill
-    ctx.fillStyle = "#f3e3bd";
-    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textAlign = "right";
-    ctx.fillText(
-      `INK ${G.inkSpeed}  |  REV ${G.reversals}  |  SEALS ${G.litSeals}/${G.totalSeals}`,
-      barBoxX + barBoxW - 12,
-      70.5
-    );
+    drawSep(barX + 444);
 
-    // Top-right metrics (time & FPS)
-    ctx.fillStyle = "rgba(38, 28, 16, 0.84)";
+    // 4. 1-2-3 PIPS (3-activation conveyor flip cycle)
+    ctx.fillStyle = "rgba(243, 227, 189, 0.72)";
+    ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = "left";
+    ctx.fillText("FLIP", barX + 458, cy + 0.5);
+
+    const pipStartX = barX + 498;
+    const pipGap = 24;
+    for (let i = 0; i < REVERSALS; i += 1) {
+      const px = pipStartX + i * pipGap;
+      const filled = i < cycleCount;
+      const primed = cycleCount === REVERSALS - 1 && i === REVERSALS - 1;
+
+      ctx.beginPath();
+      ctx.arc(px, cy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = filled
+        ? "#e5b869"
+        : primed
+          ? "rgba(242, 130, 82, 0.25)"
+          : "rgba(16, 11, 7, 0.75)";
+      ctx.fill();
+      ctx.strokeStyle = filled
+        ? "#fff0b8"
+        : primed
+          ? "#f2926b"
+          : "rgba(218, 174, 78, 0.45)";
+      ctx.lineWidth = filled || primed ? 1.5 : 1;
+      ctx.stroke();
+
+      ctx.fillStyle = filled ? "#2e1f09" : primed ? "#f7c4a8" : "rgba(243, 227, 189, 0.55)";
+      ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.fillText(String(i + 1), px, cy + 0.5);
+    }
+
+    drawSep(barX + 572);
+
+    // 5. CORRUPTION bar
+    ctx.fillStyle = corrRatio >= 0.75 ? "#f7a29e" : "rgba(243, 227, 189, 0.72)";
+    ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = "left";
+    ctx.fillText("CORR", barX + 586, cy + 0.5);
+
+    const cX = barX + 622;
+    const cY = cy - 7;
+    const cW = 112;
+    const cH = 14;
+    ctx.fillStyle = "rgba(16, 11, 7, 0.85)";
     ctx.beginPath();
-    ctx.roundRect(WIDTH - 254, 54, 178, 32, 7);
+    ctx.roundRect(cX, cY, cW, cH, 4);
     ctx.fill();
+
+    if (corrRatio > 0) {
+      const cGrad = ctx.createLinearGradient(cX, cY, cX + cW, cY);
+      if (corrRatio >= 0.75) {
+        cGrad.addColorStop(0, "#8c232d");
+        cGrad.addColorStop(1, "#f26d6d");
+      } else {
+        cGrad.addColorStop(0, "#4c1f35");
+        cGrad.addColorStop(1, "#c45684");
+      }
+      ctx.fillStyle = cGrad;
+      ctx.beginPath();
+      ctx.roundRect(cX + 1, cY + 1, Math.max(2, (cW - 2) * corrRatio), cH - 2, 3);
+      ctx.fill();
+    }
+    ctx.strokeStyle = corrRatio >= 0.75 ? "rgba(242, 109, 109, 0.75)" : "rgba(218, 174, 78, 0.4)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(cX, cY, cW, cH, 4);
     ctx.stroke();
 
-    ctx.fillStyle = "#f3e3bd";
+    ctx.fillStyle = "#fdf3d9";
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(G.corruption)}%`, cX + cW / 2, cy + 0.5);
+
+    // Compact FPS readout far right
+    ctx.fillStyle = "rgba(243, 227, 189, 0.5)";
+    ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "right";
-    ctx.fillText(
-      `${formatTime(G.elapsed)}  |  ${String(G.fps).padStart(2, " ")} FPS`,
-      WIDTH - 90,
-      70.5
-    );
+    ctx.fillText(`${String(G.fps).padStart(2, " ")} FPS`, barX + barW - 14, cy + 0.5);
 
     ctx.restore();
   }
@@ -2095,7 +2179,6 @@
     drawFancyInitial();
     drawGridMap();
     drawInkBolts();
-    drawCorruptionBar();
     drawTipBanner();
     drawSealDock();
     drawHud();
